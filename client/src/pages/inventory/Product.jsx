@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import {
   FiPlus,
   FiEdit2,
@@ -7,24 +7,43 @@ import {
   FiX,
   FiUploadCloud,
   FiPackage,
-  FiInfo,
-  FiLayers,
-  FiDollarSign,
+  FiTool,
+  FiSearch,
+  FiMapPin,
+  FiTag,
+  FiRefreshCw,
 } from "react-icons/fi";
 import toast from "react-hot-toast";
 import Spinner from "../../components/common/Spinner";
 import Modal from "../../components/common/Modal";
+import DataTable from "../../components/common/DataTable";
 import { productService } from "../../services/productService";
+import { b2cServiceService } from "../../services/b2cServiceService";
+import { godownService } from "../../services/godownService";
 import { categoryService } from "../../services/categoryService";
 import { subCategoryService } from "../../services/subCategoryService";
 
-const initialForm = {
+const GST_OPTIONS = [
+  { label: "Not Specified", value: "", rate: 0 },
+  { label: "GST 0% (0%)", value: "GST 0%", rate: 0 },
+  { label: "GST 5% (5%)", value: "GST 5%", rate: 5 },
+  { label: "GST 12% (12%)", value: "GST 12%", rate: 12 },
+  { label: "GST 18% (18%)", value: "GST 18%", rate: 18 },
+  { label: "GST 28% (28%)", value: "GST 28%", rate: 28 },
+  { label: "Exempt (0%)", value: "Exempt", rate: 0 },
+  { label: "Nil Rated (0%)", value: "Nil Rated", rate: 0 },
+  { label: "Non-GST (0%)", value: "Non-GST", rate: 0 },
+];
+
+const PRODUCT_UNITS = ["PCS", "Nos", "Set", "Box", "Meter", "Sq. Ft", "Kg", "Pump Plate"];
+const SERVICE_UNITS = ["Service", "Job", "Visit", "Month", "Year", "Sq. Ft"];
+
+const initialProductForm = {
   productName: "",
   hsn: "",
+  sku: "",
+  serialNumber: "",
   category: "",
-  // subCategory holds the SubCategory _id, just for driving this dropdown.
-  // The actual value sent to the server is the subcategory NAME (string),
-  // since that's the field shape the shared "products" collection uses.
   subCategory: "",
   brand: "",
   description: "",
@@ -34,85 +53,181 @@ const initialForm = {
   stock: 0,
   isFeatured: false,
   discount: 0,
+  gstClassification: "GST 18%",
+  gstTaxRate: 18,
+  godown: "",
+  measuringUnit: "PCS",
+};
+
+const initialServiceForm = {
+  name: "",
+  description: "",
+  price: 0,
+  sacCode: "",
+  category: "",
+  serviceType: "Installation & Support",
+  gstClassification: "GST 18%",
+  gstTaxRate: 18,
+  measuringUnit: "Service",
+  image: "",
+  isActive: true,
 };
 
 export default function Product() {
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("products"); // "products" | "services"
   const [products, setProducts] = useState([]);
+  const [services, setServices] = useState([]);
+  const [godowns, setGodowns] = useState([]);
   const [categories, setCategories] = useState([]);
   const [subCategories, setSubCategories] = useState([]);
-  const [filteredSubCategories, setFilteredSubCategories] = useState([]);
 
-  const [showModal, setShowModal] = useState(false);
-  const [editingId, setEditingId] = useState(null);
+  // Filters
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [godownFilter, setGodownFilter] = useState("");
+  const [gstFilter, setGstFilter] = useState("");
 
-  const [form, setForm] = useState(initialForm);
+  // Product Modal State
+  const [showProductModal, setShowProductModal] = useState(false);
+  const [editingProductId, setEditingProductId] = useState(null);
+  const [productForm, setProductForm] = useState(initialProductForm);
+  const [savingProduct, setSavingProduct] = useState(false);
 
-  const load = async () => {
+  // Service Modal State
+  const [showServiceModal, setShowServiceModal] = useState(false);
+  const [editingServiceId, setEditingServiceId] = useState(null);
+  const [serviceForm, setServiceForm] = useState(initialServiceForm);
+  const [savingService, setSavingService] = useState(false);
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
-
     try {
-      const [p, c, s] = await Promise.all([
+      const [pRes, sRes, gRes, cRes, scRes] = await Promise.allSettled([
         productService.getAll({ page: 1, limit: 500 }),
+        b2cServiceService.getAll(),
+        godownService.getAll({ page: 1, limit: 200 }),
         categoryService.getAll({ page: 1, limit: 500 }),
         subCategoryService.getAll({ page: 1, limit: 500 }),
       ]);
 
-      setProducts(p.data.products || []);
-
-      setCategories(c.data.categories || []);
-
-      setSubCategories(s.data.subcategories || s.data.data || []);
+      setProducts(
+        pRes.status === "fulfilled" ? pRes.value?.data?.products || [] : []
+      );
+      setServices(
+        sRes.status === "fulfilled" ? sRes.value?.data?.services || [] : []
+      );
+      setGodowns(
+        gRes.status === "fulfilled" ? gRes.value?.data?.godowns || [] : []
+      );
+      setCategories(
+        cRes.status === "fulfilled" ? cRes.value?.data?.categories || [] : []
+      );
+      setSubCategories(
+        scRes.status === "fulfilled"
+          ? scRes.value?.data?.subcategories || scRes.value?.data?.data || []
+          : []
+      );
     } catch (error) {
-      console.log(error);
-      toast.error("Failed to load products");
+      console.error(error);
+      toast.error("Failed to load inventory catalog");
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    if (!form.category) {
-      setFilteredSubCategories([]);
-      return;
-    }
-
-    const filtered = subCategories.filter(
-      (sub) =>
-        sub.category?._id === form.category || sub.category === form.category,
-    );
-
-    setFilteredSubCategories(filtered);
-  }, [form.category, subCategories]);
-
-  // existing load useEffect
-  useEffect(() => {
-    load();
   }, []);
 
-  const openCreate = () => {
-    setEditingId(null);
-    setForm(initialForm);
-    setShowModal(true);
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const filteredSubCategories = useMemo(() => {
+    if (!productForm.category) return [];
+    return subCategories.filter(
+      (sub) =>
+        sub.category?._id === productForm.category ||
+        sub.category === productForm.category
+    );
+  }, [productForm.category, subCategories]);
+
+  // Summary metrics
+  const summary = useMemo(() => {
+    const lowStock = products.filter((p) => Number(p.stock || 0) <= 5).length;
+    const totalUnits = products.reduce((acc, p) => acc + Number(p.stock || 0), 0);
+    return {
+      totalProducts: products.length,
+      totalServices: services.length,
+      lowStock,
+      totalUnits,
+    };
+  }, [products, services]);
+
+  const filteredProducts = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (categoryFilter) {
+        const cid = typeof p.category === "object" ? p.category?._id : p.category;
+        if (cid !== categoryFilter) return false;
+      }
+      if (godownFilter) {
+        const gid = typeof p.godown === "object" ? p.godown?._id : p.godown;
+        if (gid !== godownFilter) return false;
+      }
+      if (gstFilter && p.gstClassification !== gstFilter) return false;
+      if (s) {
+        const hay = `${p.productName || ""} ${p.brand || ""} ${p.modelNo || ""} ${
+          p.hsn || ""
+        } ${p.serialNumber || ""} ${p.sku || ""} ${p.godownName || ""}`.toLowerCase();
+        if (!hay.includes(s)) return false;
+      }
+      return true;
+    });
+  }, [products, search, categoryFilter, godownFilter, gstFilter]);
+
+  const filteredServices = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return services.filter((srv) => {
+      if (categoryFilter) {
+        const cid = typeof srv.category === "object" ? srv.category?._id : srv.category;
+        if (cid !== categoryFilter) return false;
+      }
+      if (gstFilter && srv.gstClassification !== gstFilter) return false;
+      if (s) {
+        const hay = `${srv.name || ""} ${srv.description || ""} ${
+          srv.sacCode || ""
+        } ${srv.serviceType || ""}`.toLowerCase();
+        if (!hay.includes(s)) return false;
+      }
+      return true;
+    });
+  }, [services, search, categoryFilter, gstFilter]);
+
+  // Product modal handlers
+  const openCreateProduct = () => {
+    setEditingProductId(null);
+    setProductForm({
+      ...initialProductForm,
+      godown: godowns[0]?._id || "",
+    });
+    setShowProductModal(true);
   };
-  const openEdit = (item) => {
+
+  const openEditProduct = (item) => {
     const categoryId =
       typeof item.category === "object" ? item.category?._id : item.category;
-
-    // item.subcategory is stored as a NAME string on the shared product
-    // record — find the matching SubCategory doc (within this category) so
-    // the dropdown can preselect it by id.
+    const godownId =
+      typeof item.godown === "object" ? item.godown?._id : item.godown;
     const matchedSubCategory = subCategories.find(
       (sub) =>
         (sub.category?._id || sub.category) === categoryId &&
-        sub.name === item.subcategory,
+        sub.name === item.subcategory
     );
 
-    setEditingId(item._id);
-
-    setForm({
+    setEditingProductId(item._id);
+    setProductForm({
       productName: item.productName || "",
       hsn: item.hsn || "",
+      sku: item.sku || "",
+      serialNumber: item.serialNumber || "",
       category: categoryId || "",
       subCategory: matchedSubCategory?._id || "",
       brand: item.brand || "",
@@ -123,343 +238,687 @@ export default function Product() {
       stock: item.stock || 0,
       discount: item.discount || 0,
       isFeatured: item.isFeatured || false,
+      gstClassification: item.gstClassification || "",
+      gstTaxRate: Number(item.gstTaxRate || 0),
+      godown: godownId || "",
+      measuringUnit: item.measuringUnit || "PCS",
     });
-
-    setShowModal(true);
+    setShowProductModal(true);
   };
 
-  const handleChange = (key, value) => {
-    setForm((prev) => ({
-      ...prev,
-      [key]: value,
-      ...(key === "category" ? { subCategory: "" } : {}),
-    }));
-  };
-
-  const handleImages = (e) => {
-    const files = Array.from(e.target.files);
-
-    if (files.length + form.images.length > 5) {
-      return toast.error("Only 5 images allowed");
+  const handleGenerateSerial = async () => {
+    try {
+      const { data } = await productService.generateSerial();
+      if (data?.serialNumber) {
+        setProductForm((prev) => ({ ...prev, serialNumber: data.serialNumber }));
+      }
+    } catch {
+      toast.error("Failed to generate serial number");
     }
+  };
 
-    const readers = files.map((file) => {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
-    });
-
+  const handleProductImages = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length + productForm.images.length > 5) {
+      return toast.error("Maximum 5 images allowed");
+    }
+    const readers = files.map(
+      (file) =>
+        new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.readAsDataURL(file);
+        })
+    );
     Promise.all(readers).then((imgs) => {
-      setForm((p) => ({
-        ...p,
-        images: [...p.images, ...imgs],
-      }));
+      setProductForm((p) => ({ ...p, images: [...p.images, ...imgs] }));
     });
   };
 
-  const removeImage = (index) => {
-    const updated = form.images.filter((_, i) => i !== index);
-    setForm((p) => ({ ...p, images: updated }));
-  };
-
-  const save = async () => {
-    if (!form.productName.trim()) {
-      return toast.error("Product name required");
-    }
-
-    if (!form.category) {
-      return toast.error("Category is required");
-    }
-
-    if (!form.description.trim()) {
-      return toast.error("Description is required");
-    }
+  const saveProduct = async (e) => {
+    e.preventDefault();
+    if (!productForm.productName.trim()) return toast.error("Product name is required");
+    if (!productForm.category) return toast.error("Category is required");
+    if (!productForm.description.trim()) return toast.error("Description is required");
 
     const selectedSubCategory = filteredSubCategories.find(
-      (sub) => sub._id === form.subCategory,
+      (sub) => sub._id === productForm.subCategory
     );
 
     const payload = {
-      productName: form.productName,
-      hsn: form.hsn,
-      category: form.category,
+      productName: productForm.productName.trim(),
+      hsn: productForm.hsn,
+      sku: productForm.sku,
+      serialNumber: productForm.serialNumber,
+      category: productForm.category,
       subcategory: selectedSubCategory?.name || "",
-      brand: form.brand,
-      description: form.description,
-      modelNo: form.modelNo,
-      images: form.images,
-      price: form.price,
-      stock: form.stock,
-      discount: form.discount,
-      isFeatured: form.isFeatured,
+      brand: productForm.brand,
+      description: productForm.description,
+      modelNo: productForm.modelNo,
+      images: productForm.images,
+      price: Number(productForm.price) || 0,
+      stock: Number(productForm.stock) || 0,
+      discount: Number(productForm.discount) || 0,
+      isFeatured: productForm.isFeatured,
+      gstClassification: productForm.gstClassification,
+      gstTaxRate: Number(productForm.gstTaxRate) || 0,
+      godown: productForm.godown || null,
+      measuringUnit: productForm.measuringUnit || "PCS",
     };
 
     try {
-      if (editingId) {
-        await productService.update(editingId, payload);
-        toast.success("Product updated");
+      setSavingProduct(true);
+      if (editingProductId) {
+        await productService.update(editingProductId, payload);
+        toast.success("Product updated successfully");
       } else {
         await productService.create(payload);
-        toast.success("Product created");
+        toast.success("Product created successfully");
       }
-
-      setShowModal(false);
-      load();
+      setShowProductModal(false);
+      loadAll();
     } catch (error) {
-      toast.error(
-        error?.response?.data?.message || "Save failed",
-      );
+      toast.error(error?.response?.data?.message || "Failed to save product");
+    } finally {
+      setSavingProduct(false);
     }
   };
 
-  const del = async (id) => {
-    if (!confirm("Delete product?")) return;
-
+  const deleteProduct = async (id, name) => {
+    if (!window.confirm(`Delete product "${name}"? This also removes it from the website catalog.`)) return;
     try {
       await productService.delete(id);
-      toast.success("Deleted");
-      load();
+      toast.success("Product deleted");
+      loadAll();
     } catch (error) {
       toast.error(error?.response?.data?.message || "Delete failed");
     }
   };
 
-  if (loading) return <Spinner text="Loading products dashboard..." />;
-  console.log(products);
+  // Service modal handlers
+  const openCreateService = () => {
+    setEditingServiceId(null);
+    setServiceForm(initialServiceForm);
+    setShowServiceModal(true);
+  };
+
+  const openEditService = (srv) => {
+    const categoryId =
+      typeof srv.category === "object" ? srv.category?._id : srv.category;
+    setEditingServiceId(srv._id);
+    setServiceForm({
+      name: srv.name || "",
+      description: srv.description || "",
+      price: Number(srv.price || 0),
+      sacCode: srv.sacCode || "",
+      category: categoryId || "",
+      serviceType: srv.serviceType || "Installation & Support",
+      gstClassification: srv.gstClassification || "",
+      gstTaxRate: Number(srv.gstTaxRate || 0),
+      measuringUnit: srv.measuringUnit || "Service",
+      image: srv.image || "",
+      isActive: srv.isActive !== false,
+    });
+    setShowServiceModal(true);
+  };
+
+  const handleServiceImage = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setServiceForm((p) => ({ ...p, image: reader.result }));
+    reader.readAsDataURL(file);
+  };
+
+  const saveService = async (e) => {
+    e.preventDefault();
+    if (!serviceForm.name.trim()) return toast.error("Service name is required");
+    if (!serviceForm.description.trim()) return toast.error("Description is required");
+
+    const payload = {
+      ...serviceForm,
+      name: serviceForm.name.trim(),
+      description: serviceForm.description.trim(),
+      price: Number(serviceForm.price) || 0,
+      gstTaxRate: Number(serviceForm.gstTaxRate) || 0,
+      category: serviceForm.category || null,
+    };
+
+    try {
+      setSavingService(true);
+      if (editingServiceId) {
+        await b2cServiceService.update(editingServiceId, payload);
+        toast.success("Service updated successfully");
+      } else {
+        await b2cServiceService.create(payload);
+        toast.success("Service created successfully");
+      }
+      setShowServiceModal(false);
+      loadAll();
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Failed to save service");
+    } finally {
+      setSavingService(false);
+    }
+  };
+
+  const deleteService = async (id, name) => {
+    if (!window.confirm(`Delete service "${name}"?`)) return;
+    try {
+      await b2cServiceService.delete(id);
+      toast.success("Service deleted");
+      loadAll();
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Delete failed");
+    }
+  };
+
+  const productColumns = useMemo(
+    () => [
+      {
+        key: "productName",
+        label: "Product Details",
+        accessor: (p) => p.productName || "",
+        render: (p) => (
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+              {p.images?.[0] ? (
+                <img
+                  src={p.images[0]}
+                  alt={p.productName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <FiPackage className="text-slate-400" size={16} />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-900">{p.productName}</div>
+              <div className="text-xs text-slate-500">
+                {p.hsn ? `HSN: ${p.hsn}` : "No HSN"}
+                {p.modelNo ? ` • M/N: ${p.modelNo}` : ""}
+              </div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: "category",
+        label: "Category / Brand",
+        accessor: (p) =>
+          `${typeof p.category === "object" ? p.category?.name : p.category || "Uncategorized"} ${p.brand || ""}`.trim(),
+        render: (p) => (
+          <div>
+            <span className="inline-block px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700">
+              {typeof p.category === "object"
+                ? p.category?.name
+                : p.category || "Uncategorized"}
+            </span>
+            <div className="text-xs text-slate-500 mt-0.5">{p.brand || "—"}</div>
+          </div>
+        ),
+      },
+      {
+        key: "serialNumber",
+        label: "Serial / SKU",
+        accessor: (p) => `${p.serialNumber || ""} ${p.sku || ""}`.trim(),
+        render: (p) => (
+          <div className="text-xs">
+            {p.serialNumber ? (
+              <div className="font-mono font-semibold text-slate-800">S/N: {p.serialNumber}</div>
+            ) : (
+              <span className="text-slate-400">No S/N</span>
+            )}
+            {p.sku && <div className="text-slate-500">SKU: {p.sku}</div>}
+          </div>
+        ),
+      },
+      {
+        key: "godown",
+        label: "Godown",
+        accessor: (p) => p.godown?.name || p.godownName || "Unassigned",
+        render: (p) =>
+          p.godown?.name || p.godownName ? (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium whitespace-nowrap">
+              <FiMapPin size={11} />
+              {p.godown?.name || p.godownName}
+            </span>
+          ) : (
+            <span className="text-xs text-slate-400">Unassigned</span>
+          ),
+      },
+      {
+        key: "gst",
+        label: "GST",
+        accessor: (p) => p.gstClassification || `${p.gstTaxRate || 0}%`,
+        render: (p) => (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold whitespace-nowrap">
+            <FiTag size={11} />
+            {p.gstClassification || `${p.gstTaxRate || 0}%`}
+          </span>
+        ),
+      },
+      {
+        key: "price",
+        label: "Price",
+        accessor: (p) => Number(p.price || 0),
+        render: (p) => (
+          <div>
+            <div className="font-semibold text-slate-900 tabular-nums">
+              ₹{Number(p.price || 0).toLocaleString("en-IN")}
+            </div>
+            {p.discount > 0 && (
+              <span className="text-[11px] font-semibold text-emerald-600">-{p.discount}% off</span>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "stock",
+        label: "Stock",
+        accessor: (p) => Number(p.stock || 0),
+        render: (p) => (
+          <span
+            className={`inline-flex items-center font-semibold text-xs px-2.5 py-1 rounded-full whitespace-nowrap ${
+              p.stock > 5
+                ? "bg-emerald-50 text-emerald-700"
+                : p.stock > 0
+                ? "bg-amber-50 text-amber-700"
+                : "bg-rose-50 text-rose-700"
+            }`}
+          >
+            {p.stock || 0} {p.measuringUnit || "PCS"}
+          </span>
+        ),
+      },
+      {
+        key: "actions",
+        label: "Actions",
+        filterable: false,
+        sortable: false,
+        align: "right",
+        render: (p) => (
+          <div className="inline-flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => openEditProduct(p)}
+              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-indigo-50 hover:text-indigo-600"
+              title="Edit Product"
+            >
+              <FiEdit2 size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => deleteProduct(p._id, p.productName)}
+              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+              title="Delete Product"
+            >
+              <FiTrash2 size={14} />
+            </button>
+          </div>
+        ),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [godowns, categories, subCategories]
+  );
+
+  const serviceColumns = useMemo(
+    () => [
+      {
+        key: "name",
+        label: "Service Name",
+        accessor: (s) => s.name || "",
+        render: (s) => (
+          <div>
+            <div className="font-semibold text-slate-900">{s.name}</div>
+            <div className="text-xs text-slate-500 line-clamp-1 max-w-md">{s.description}</div>
+          </div>
+        ),
+      },
+      {
+        key: "serviceType",
+        label: "Type / Category",
+        accessor: (s) => `${s.serviceType || "Service"} ${s.category?.name || ""}`.trim(),
+        render: (s) => (
+          <div className="text-xs">
+            <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium">
+              {s.serviceType || "Service"}
+            </span>
+            {s.category?.name && <div className="text-slate-500 mt-0.5">{s.category.name}</div>}
+          </div>
+        ),
+      },
+      {
+        key: "sacCode",
+        label: "SAC Code",
+        accessor: (s) => s.sacCode || "—",
+      },
+      {
+        key: "gst",
+        label: "GST",
+        accessor: (s) => s.gstClassification || `${s.gstTaxRate || 0}%`,
+        render: (s) => (
+          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-xs font-semibold">
+            {s.gstClassification || `${s.gstTaxRate || 0}%`}
+          </span>
+        ),
+      },
+      {
+        key: "price",
+        label: "Rate / Unit",
+        accessor: (s) => Number(s.price || 0),
+        render: (s) => (
+          <span className="font-semibold text-slate-900">
+            ₹{Number(s.price || 0).toLocaleString("en-IN")}{" "}
+            <span className="text-xs font-normal text-slate-500">
+              / {s.measuringUnit || "Service"}
+            </span>
+          </span>
+        ),
+      },
+      {
+        key: "isActive",
+        label: "Status",
+        accessor: (s) => (s.isActive !== false ? "Active" : "Inactive"),
+        render: (s) => (
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+              s.isActive !== false
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            {s.isActive !== false ? "Active" : "Inactive"}
+          </span>
+        ),
+      },
+      {
+        key: "actions",
+        label: "Actions",
+        filterable: false,
+        sortable: false,
+        align: "right",
+        render: (s) => (
+          <div className="inline-flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => openEditService(s)}
+              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-indigo-50 hover:text-indigo-600"
+            >
+              <FiEdit2 size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => deleteService(s._id, s.name)}
+              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+            >
+              <FiTrash2 size={14} />
+            </button>
+          </div>
+        ),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  if (loading) return <Spinner text="Loading Inventory Catalog..." />;
 
   return (
-    <div style={styles.pageContainer}>
-      {/* INJECTED INLINE CSS STYLES FOR DYNAMIC ELEMENTS */}
-      <style>{customCSS}</style>
-
-      {/* DASHBOARD HEADER */}
-      <div style={styles.header}>
-        <div>
-          <h2 style={styles.headerTitle}>Products Directory</h2>
-          <p style={styles.headerSubtitle}>
-            Add, edit, and delete products — synced live with the website
+    <div className="min-h-screen bg-[#f8fafc] p-4 sm:p-6 lg:p-8 space-y-6">
+      {/* HEADER — Single Aligned Toolbar Row */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0 max-w-2xl">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            Inventory — Products & Services
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Manage physical inventory products (with GST, Godown & Serial Numbers) and services separately — synced cleanly with the Website.
           </p>
         </div>
+
+        <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+          <button
+            type="button"
+            onClick={loadAll}
+            className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 whitespace-nowrap"
+          >
+            <FiRefreshCw size={14} /> Refresh
+          </button>
+
+          <button
+            type="button"
+            onClick={openCreateService}
+            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 text-sm font-semibold hover:bg-indigo-100 transition whitespace-nowrap"
+          >
+            <FiTool size={14} /> Add Service
+          </button>
+
+          <button
+            type="button"
+            onClick={openCreateProduct}
+            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold shadow-sm hover:bg-indigo-700 transition whitespace-nowrap"
+          >
+            <FiPlus size={15} /> Add Product
+          </button>
+        </div>
+      </div>
+
+      {/* SUMMARY CARDS */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <button
-          className="modern-btn-primary"
-          style={styles.createBtn}
-          onClick={openCreate}
+          type="button"
+          onClick={() => setActiveTab("products")}
+          className={`rounded-2xl border p-4 text-left bg-white shadow-sm transition ${
+            activeTab === "products" ? "border-indigo-500 ring-2 ring-indigo-100" : "border-slate-200"
+          }`}
         >
-          <FiPlus size={18} /> Add Product
+          <div className="text-xs font-semibold uppercase text-slate-400">Physical Products</div>
+          <div className="mt-1 text-2xl font-bold text-slate-900">{summary.totalProducts}</div>
+          <div className="mt-1 text-xs text-indigo-600 font-medium">{summary.totalUnits} Total Units</div>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("services")}
+          className={`rounded-2xl border p-4 text-left bg-white shadow-sm transition ${
+            activeTab === "services" ? "border-indigo-500 ring-2 ring-indigo-100" : "border-slate-200"
+          }`}
+        >
+          <div className="text-xs font-semibold uppercase text-slate-400">Services</div>
+          <div className="mt-1 text-2xl font-bold text-slate-900">{summary.totalServices}</div>
+          <div className="mt-1 text-xs text-emerald-600 font-medium">Non-stock billable services</div>
+        </button>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="text-xs font-semibold uppercase text-slate-400">Active Godowns</div>
+          <div className="mt-1 text-2xl font-bold text-slate-900">{godowns.length}</div>
+          <div className="mt-1 text-xs text-slate-500">Warehouses available</div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="text-xs font-semibold uppercase text-slate-400">Low / Out of Stock</div>
+          <div className="mt-1 text-2xl font-bold text-rose-600">{summary.lowStock}</div>
+          <div className="mt-1 text-xs text-slate-500">Products with qty ≤ 5</div>
+        </div>
       </div>
 
-      {/* PRODUCTS DISPLAY TABLE */}
-      <div style={styles.cardContainer}>
-        {products.length === 0 ? (
-          <div style={styles.emptyState}>
-            <FiPackage size={48} color="#94a3b8" />
-            <p style={{ marginTop: 12, fontWeight: 500, color: "#64748b" }}>
-              No products found
-            </p>
+      {/* TABS + FILTERS */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex bg-slate-100 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setActiveTab("products")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${
+                activeTab === "products"
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <FiPackage size={15} /> Products ({filteredProducts.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("services")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${
+                activeTab === "services"
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <FiTool size={15} /> Services ({filteredServices.length})
+            </button>
           </div>
-        ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={styles.table}>
-              <thead>
-                <tr style={styles.tableHeaderRow}>
-                  <th style={styles.th}>Product Details</th>
-                  <th style={styles.th}>Category</th>
-                  <th style={styles.th}>Brand Details</th>
-                  <th style={styles.th}>Price</th>
-                  <th style={styles.th}>Stock Status</th>
-                  <th style={{ ...styles.th, textAlign: "right" }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((p) => (
-                  <tr
-                    key={p._id}
-                    className="table-row-hover"
-                    style={styles.tableBodyRow}
-                  >
-                    <td style={styles.td}>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 12,
-                        }}
-                      >
-                        <div style={styles.thumbnailContainer}>
-                          {p.images && p.images[0] ? (
-                            <img
-                              src={p.images[0]}
-                              alt=""
-                              style={styles.tableThumbnail}
-                            />
-                          ) : (
-                            <FiPackage size={18} color="#94a3b8" />
-                          )}
-                        </div>
-                        <div>
-                          <span style={styles.productNameText}>
-                            {p.productName}
-                          </span>
 
-                          {p.hsn && (
-                            <div style={styles.subBadge}>HSN: {p.hsn}</div>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td style={styles.td}>
-                      <span style={styles.categoryBadge}>
-                        {typeof p.category === "object"
-                          ? p.category?.name
-                          : p.category || "Uncategorized"}
-                      </span>
-                    </td>
-                    <td style={styles.td}>
-                      <span style={{ fontWeight: 500, color: "#334155" }}>
-                        {p.brand || "—"}
-                      </span>
-                      {p.modelNo && (
-                        <div style={{ fontSize: 12, color: "#64748b" }}>
-                          M/N: {p.modelNo}
-                        </div>
-                      )}
-                    </td>
-                    <td style={styles.td}>
-                      <span style={styles.priceText}>
-                        ₹{Number(p.price || 0).toLocaleString("en-IN")}
-                      </span>
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end">
+            <div className="relative min-w-[220px] flex-1 max-w-sm">
+              <FiSearch className="absolute left-3 top-2.5 text-slate-400" size={15} />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  activeTab === "products"
+                    ? "Search name, HSN, serial no, SKU, godown..."
+                    : "Search service name, SAC code, type..."
+                }
+                className="w-full border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100"
+              />
+            </div>
 
-                      {p.discount > 0 && (
-                        <span style={styles.discountIndicator}>
-                          -{p.discount}%
-                        </span>
-                      )}
-                    </td>
-                    <td style={styles.td}>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
-                        }}
-                      >
-                        <span style={styles.stockStatusDot(p.stock)} />
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white outline-none text-slate-700"
+            >
+              <option value="">All Categories</option>
+              {categories.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
 
-                        <span
-                          style={{
-                            fontWeight: 600,
-                            color: p.stock > 0 ? "#1e293b" : "#ef4444",
-                          }}
-                        >
-                          Qty: {p.stock || 0}
-                        </span>
-                      </div>
-                    </td>
-                    <td style={{ ...styles.td, textAlign: "right" }}>
-                      <div style={{ display: "inline-flex", gap: 6 }}>
-                        <button
-                          onClick={() => openEdit(p)}
-                          className="action-btn action-btn-edit"
-                          style={styles.actionBtn}
-                        >
-                          <FiEdit2 size={15} />
-                        </button>
-
-                        <button
-                          onClick={() => del(p._id)}
-                          className="action-btn action-btn-delete"
-                          style={styles.actionBtn}
-                        >
-                          <FiTrash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+            {activeTab === "products" && (
+              <select
+                value={godownFilter}
+                onChange={(e) => setGodownFilter(e.target.value)}
+                className="border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white outline-none text-slate-700"
+              >
+                <option value="">All Godowns</option>
+                {godowns.map((g) => (
+                  <option key={g._id} value={g._id}>
+                    {g.name}
+                  </option>
                 ))}
-              </tbody>
-            </table>
+              </select>
+            )}
+
+            <select
+              value={gstFilter}
+              onChange={(e) => setGstFilter(e.target.value)}
+              className="border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white outline-none text-slate-700"
+            >
+              <option value="">All GST Slabs</option>
+              {GST_OPTIONS.filter((g) => g.value).map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.value}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
+        </div>
       </div>
 
-      {/* MODERNIZED split pane MODAL */}
+      {/* DIRECTORY DATATABLE WITH COLUMN FILTER ICONS */}
+      {activeTab === "products" ? (
+        <DataTable
+          columns={productColumns}
+          data={filteredProducts}
+          showGlobalSearch={false}
+          emptyMessage="No products match your filters"
+        />
+      ) : (
+        <DataTable
+          columns={serviceColumns}
+          data={filteredServices}
+          showGlobalSearch={false}
+          emptyMessage="No services found. Click Add Service to create one."
+        />
+      )}
+
+      {/* ================= ADD / EDIT PRODUCT MODAL ================= */}
       <Modal
-        isOpen={showModal}
-        onClose={() => setShowModal(false)}
-        title={editingId ? "Modify Product Listing" : "Create New Product"}
+        isOpen={showProductModal}
+        onClose={() => setShowProductModal(false)}
+        title={editingProductId ? "Edit Product" : "Add New Product"}
         size="xl"
         footer={
-          <div style={styles.modalFooter}>
+          <div className="flex justify-end gap-2">
             <button
-              className="modern-btn-secondary"
-              style={styles.footerCancelBtn}
-              onClick={() => setShowModal(false)}
+              type="button"
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50"
+              onClick={() => setShowProductModal(false)}
             >
               Cancel
             </button>
             <button
-              className="modern-btn-primary"
-              style={styles.footerSaveBtn}
-              onClick={save}
+              type="submit"
+              form="product-form"
+              disabled={savingProduct}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-60"
             >
-              <FiSave /> Secure Save
+              <FiSave size={15} />
+              {savingProduct ? "Saving..." : editingProductId ? "Update Product" : "Save Product"}
             </button>
           </div>
         }
       >
-        <div style={styles.modalSplitWrapper}>
-          {/* LEFT SIDE: MODERN STUDIO IMAGE UPLOAD */}
-          <div style={styles.modalLeftStudio}>
-            <h4 style={styles.studioTitle}>
+        <form id="product-form" onSubmit={saveProduct} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* LEFT: MEDIA */}
+          <div className="lg:col-span-4 space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
               <FiUploadCloud /> Media Gallery
             </h4>
-            <p style={styles.studioSubtitle}>
-              Upload up to 5 clear asset images. First asset is default
-              thumbnail.
+            <p className="text-xs text-slate-500">
+              Upload up to 5 images. First image is the cover thumbnail.
             </p>
 
-            <label className="upload-dropzone" style={styles.dropzone}>
-              <FiUploadCloud size={32} color="#4f46e5" />
-              <span
-                style={{
-                  fontWeight: 600,
-                  fontSize: 14,
-                  color: "#1e293b",
-                  marginTop: 8,
-                }}
-              >
-                Click to choose files
-              </span>
-              <span style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
-                PNG, JPG or WEBP up to 5MB
+            <label className="flex flex-col items-center justify-center border-2 border-dashed border-indigo-200 rounded-xl p-5 bg-white cursor-pointer hover:border-indigo-400 transition">
+              <FiUploadCloud size={28} className="text-indigo-600" />
+              <span className="text-xs font-semibold text-slate-700 mt-2">
+                Click to upload images
               </span>
               <input
                 type="file"
                 multiple
                 hidden
                 accept="image/*"
-                onChange={handleImages}
+                onChange={handleProductImages}
               />
             </label>
 
-            {form.images.length > 0 && (
-              <div style={styles.imageGridPreview}>
-                {form.images.map((img, i) => (
+            {productForm.images.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {productForm.images.map((img, i) => (
                   <div
                     key={i}
-                    className="preview-image-card"
-                    style={styles.imageCard}
+                    className="relative rounded-lg overflow-hidden border border-slate-200 aspect-square bg-white"
                   >
-                    <img src={img} alt="" style={styles.previewImage} />
-                    {i === 0 && <span style={styles.coverBadge}>Cover</span>}
+                    <img src={img} alt="" className="w-full h-full object-cover" />
                     <button
-                      onClick={() => removeImage(i)}
-                      style={styles.imageDeleteBtn}
+                      type="button"
+                      onClick={() =>
+                        setProductForm((p) => ({
+                          ...p,
+                          images: p.images.filter((_, idx) => idx !== i),
+                        }))
+                      }
+                      className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-0.5"
                     >
-                      <FiX size={14} />
+                      <FiX size={12} />
                     </button>
                   </div>
                 ))}
@@ -467,584 +926,481 @@ export default function Product() {
             )}
           </div>
 
-          {/* RIGHT SIDE: BEAUTIFULLY GROUPED METADATA FORM */}
-          <div style={styles.modalRightForm}>
-            {/* Group 1: Identity */}
-            <div style={styles.formSection}>
-              <h4 style={styles.sectionHeading}>
-                <FiInfo size={16} /> General Info
-              </h4>
-              <div style={styles.formGrid}>
-                <div style={{ ...styles.inputWrapper, gridColumn: "1 / -1" }}>
-                  <label style={styles.inputLabel}>Product Title *</label>
-                  <input
-                    className="modern-input"
-                    placeholder="e.g. Wireless Mechanical Keyboard Pro"
-                    value={form.productName}
-                    onChange={(e) =>
-                      handleChange("productName", e.target.value)
-                    }
-                  />
-                </div>
-                <div style={styles.inputWrapper}>
-                  <label style={styles.inputLabel}>HSN Code</label>
-                  <input
-                    className="modern-input"
-                    placeholder="e.g. 84716040"
-                    value={form.hsn}
-                    onChange={(e) => handleChange("hsn", e.target.value)}
-                  />
-                </div>
-                <div style={styles.inputWrapper}>
-                  <label style={styles.inputLabel}>Model Number</label>
-                  <input
-                    className="modern-input"
-                    placeholder="e.g. KB-2026X"
-                    value={form.modelNo}
-                    onChange={(e) => handleChange("modelNo", e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Group 2: Taxonomy & Classification */}
-            <div style={styles.formSection}>
-              <h4 style={styles.sectionHeading}>
-                <FiLayers size={16} /> Classification
-              </h4>
-              <div style={styles.formGrid}>
-                <div style={styles.inputWrapper}>
-                  <label style={styles.inputLabel}>Category</label>
-                  <select
-                    className="modern-input"
-                    value={form.category}
-                    onChange={(e) => handleChange("category", e.target.value)}
-                  >
-                    <option value="">Select Category</option>
-                    {categories.map((c) => (
-                      <option key={c._id} value={c._id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={styles.inputWrapper}>
-                  <label style={styles.inputLabel}>Sub Category</label>
-
-                  <select
-                    className="modern-input"
-                    value={form.subCategory}
-                    onChange={(e) =>
-                      handleChange("subCategory", e.target.value)
-                    }
-                    disabled={!form.category}
-                  >
-                    <option value="">Select Sub Category</option>
-
-                    {filteredSubCategories.map((sub) => (
-                      <option key={sub._id} value={sub._id}>
-                        {sub.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={styles.inputWrapper}>
-                  <label style={styles.inputLabel}>Brand Manufacturer</label>
-                  <input
-                    className="modern-input"
-                    placeholder="e.g. Logitech, Apple"
-                    value={form.brand}
-                    onChange={(e) => handleChange("brand", e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Group 3: Financials & Stock */}
-            <div style={styles.formSection}>
-              <h4 style={styles.sectionHeading}>
-                <FiDollarSign size={16} /> Pricing & Stock Matrix
-              </h4>
-              <div style={styles.formGrid}>
-                <div style={styles.inputWrapper}>
-                  <label style={styles.inputLabel}>Price (INR)</label>
-                  <div style={{ position: "relative" }}>
-                    <span style={styles.prefixIcon}>₹</span>
-                    <input
-                      type="number"
-                      className="modern-input"
-                      style={{ paddingLeft: 28 }}
-                      placeholder="0.00"
-                      value={form.price || ""}
-                      onChange={(e) =>
-                        handleChange("price", Number(e.target.value))
-                      }
-                    />
-                  </div>
-                </div>
-                <div style={styles.inputWrapper}>
-                  <label style={styles.inputLabel}>Discount Percentage</label>
-                  <div style={{ position: "relative" }}>
-                    <input
-                      type="number"
-                      className="modern-input"
-                      placeholder="0"
-                      value={form.discount || ""}
-                      onChange={(e) =>
-                        handleChange("discount", Number(e.target.value))
-                      }
-                    />
-                    <span style={styles.suffixIcon}>%</span>
-                  </div>
-                </div>
-                <div style={{ ...styles.inputWrapper, gridColumn: "1 / -1" }}>
-                  <label style={styles.inputLabel}>Inventory Stock Units</label>
-                  <input
-                    type="number"
-                    className="modern-input"
-                    placeholder="Available count"
-                    value={form.stock || ""}
-                    onChange={(e) =>
-                      handleChange("stock", Number(e.target.value))
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Group 4: Rich Extras */}
-            <div style={styles.formSection}>
-              <h4 style={styles.sectionHeading}>Additional Fields</h4>
-              <div style={styles.inputWrapper}>
-                <label style={styles.inputLabel}>
-                  Product Specifications / Description
+          {/* RIGHT: PRODUCT FIELDS */}
+          <div className="lg:col-span-8 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Product Title *
                 </label>
-                <textarea
-                  className="modern-input"
-                  rows={4}
-                  style={{ resize: "vertical", minHeight: 80 }}
-                  placeholder="Provide an engaging and analytical breakdown of product metrics..."
-                  value={form.description}
-                  onChange={(e) => handleChange("description", e.target.value)}
+                <input
+                  required
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100"
+                  placeholder="e.g. Secureye 4CH SMPS / CCTV Camera"
+                  value={productForm.productName}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, productName: e.target.value }))
+                  }
                 />
               </div>
 
-              <div style={{ mt: 15 }}>
-                <label
-                  className="checkbox-container"
-                  style={styles.checkboxLabel}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Product Serial Number
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-indigo-100"
+                    placeholder="Enter or auto-generate"
+                    value={productForm.serialNumber}
+                    onChange={(e) =>
+                      setProductForm((p) => ({ ...p, serialNumber: e.target.value }))
+                    }
+                  />
+                  <button
+                    type="button"
+                    onClick={handleGenerateSerial}
+                    className="px-2.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap"
+                  >
+                    Auto
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  SKU / Part Code
+                </label>
+                <input
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100"
+                  placeholder="e.g. SKU-104"
+                  value={productForm.sku}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, sku: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  HSN Code
+                </label>
+                <input
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100"
+                  placeholder="e.g. 85258090"
+                  value={productForm.hsn}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, hsn: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Model Number
+                </label>
+                <input
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-100"
+                  placeholder="e.g. PS-104"
+                  value={productForm.modelNo}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, modelNo: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Category *
+                </label>
+                <select
+                  required
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+                  value={productForm.category}
+                  onChange={(e) =>
+                    setProductForm((p) => ({
+                      ...p,
+                      category: e.target.value,
+                      subCategory: "",
+                    }))
+                  }
                 >
+                  <option value="">Select Category</option>
+                  {categories.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Sub Category
+                </label>
+                <select
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+                  value={productForm.subCategory}
+                  disabled={!productForm.category}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, subCategory: e.target.value }))
+                  }
+                >
+                  <option value="">Select Sub Category</option>
+                  {filteredSubCategories.map((sub) => (
+                    <option key={sub._id} value={sub._id}>
+                      {sub.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Godown Selection
+                </label>
+                <select
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+                  value={productForm.godown}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, godown: e.target.value }))
+                  }
+                >
+                  <option value="">Select Godown</option>
+                  {godowns.map((g) => (
+                    <option key={g._id} value={g._id}>
+                      {g.name} {g.city ? `(${g.city})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  GST Classification
+                </label>
+                <select
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+                  value={productForm.gstClassification}
+                  onChange={(e) => {
+                    const selected = GST_OPTIONS.find(
+                      (o) => o.value === e.target.value
+                    );
+                    setProductForm((p) => ({
+                      ...p,
+                      gstClassification: e.target.value,
+                      gstTaxRate: selected ? selected.rate : p.gstTaxRate,
+                    }));
+                  }}
+                >
+                  {GST_OPTIONS.map((opt) => (
+                    <option key={opt.label} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Brand Manufacturer
+                </label>
+                <input
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                  placeholder="e.g. SECUREYE, HIKVISION"
+                  value={productForm.brand}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, brand: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Unit
+                </label>
+                <select
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+                  value={productForm.measuringUnit}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, measuringUnit: e.target.value }))
+                  }
+                >
+                  {PRODUCT_UNITS.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Price (INR)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                  value={productForm.price}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, price: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Discount (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                  value={productForm.discount}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, discount: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Stock Quantity
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                  value={productForm.stock}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, stock: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div className="flex items-end pb-1">
+                <label className="flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={form.isFeatured}
+                    checked={productForm.isFeatured}
                     onChange={(e) =>
-                      handleChange("isFeatured", e.target.checked)
+                      setProductForm((p) => ({ ...p, isFeatured: e.target.checked }))
                     }
-                    style={styles.checkboxInput}
+                    className="rounded text-indigo-600"
                   />
-                  <div>
-                    <span
-                      style={{
-                        fontWeight: 600,
-                        color: "#1e293b",
-                        display: "block",
-                      }}
-                    >
-                      Mark as Featured Product
-                    </span>
-                    <span style={{ fontSize: 12, color: "#64748b" }}>
-                      This item will be highlighted on home carousels and
-                      feature tabs.
-                    </span>
-                  </div>
+                  Featured on Website
                 </label>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Product Description / Specifications *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                  placeholder="Enter product description & technical specifications..."
+                  value={productForm.description}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, description: e.target.value }))
+                  }
+                />
               </div>
             </div>
           </div>
-        </div>
+        </form>
+      </Modal>
+
+      {/* ================= ADD / EDIT SERVICE MODAL ================= */}
+      <Modal
+        isOpen={showServiceModal}
+        onClose={() => setShowServiceModal(false)}
+        title={editingServiceId ? "Edit Service" : "Add New Service"}
+        size="lg"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50"
+              onClick={() => setShowServiceModal(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="service-form"
+              disabled={savingService}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-60"
+            >
+              <FiSave size={15} />
+              {savingService ? "Saving..." : editingServiceId ? "Update Service" : "Save Service"}
+            </button>
+          </div>
+        }
+      >
+        <form id="service-form" onSubmit={saveService} className="space-y-4">
+          <div className="rounded-xl bg-indigo-50/60 border border-indigo-100 px-3.5 py-2.5 text-xs text-indigo-800">
+            Services are billed cleanly in Quotations & Invoices without affecting physical inventory stock.
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Service Name *
+              </label>
+              <input
+                required
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                placeholder="e.g. CCTV Installation & Configuration"
+                value={serviceForm.name}
+                onChange={(e) => setServiceForm((p) => ({ ...p, name: e.target.value }))}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                SAC Code
+              </label>
+              <input
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                placeholder="e.g. 998719"
+                value={serviceForm.sacCode}
+                onChange={(e) => setServiceForm((p) => ({ ...p, sacCode: e.target.value }))}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Service Type
+              </label>
+              <input
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                placeholder="e.g. Installation, AMC, Repair"
+                value={serviceForm.serviceType}
+                onChange={(e) =>
+                  setServiceForm((p) => ({ ...p, serviceType: e.target.value }))
+                }
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Category
+              </label>
+              <select
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+                value={serviceForm.category}
+                onChange={(e) => setServiceForm((p) => ({ ...p, category: e.target.value }))}
+              >
+                <option value="">Select Category</option>
+                {categories.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                GST Classification
+              </label>
+              <select
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+                value={serviceForm.gstClassification}
+                onChange={(e) => {
+                  const selected = GST_OPTIONS.find((o) => o.value === e.target.value);
+                  setServiceForm((p) => ({
+                    ...p,
+                    gstClassification: e.target.value,
+                    gstTaxRate: selected ? selected.rate : p.gstTaxRate,
+                  }));
+                }}
+              >
+                {GST_OPTIONS.map((opt) => (
+                  <option key={opt.label} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Service Price (INR) *
+              </label>
+              <input
+                type="number"
+                required
+                min={0}
+                step="0.01"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                value={serviceForm.price}
+                onChange={(e) => setServiceForm((p) => ({ ...p, price: e.target.value }))}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Billing Unit
+              </label>
+              <select
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white outline-none"
+                value={serviceForm.measuringUnit}
+                onChange={(e) =>
+                  setServiceForm((p) => ({ ...p, measuringUnit: e.target.value }))
+                }
+              >
+                {SERVICE_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Service Description *
+              </label>
+              <textarea
+                required
+                rows={3}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none"
+                placeholder="Describe scope of work and deliverables..."
+                value={serviceForm.description}
+                onChange={(e) =>
+                  setServiceForm((p) => ({ ...p, description: e.target.value }))
+                }
+              />
+            </div>
+
+            <div className="sm:col-span-2 flex items-center justify-between gap-4">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-indigo-600 cursor-pointer">
+                <FiUploadCloud size={16} />
+                Upload Service Image (optional)
+                <input type="file" hidden accept="image/*" onChange={handleServiceImage} />
+              </label>
+
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={serviceForm.isActive}
+                  onChange={(e) =>
+                    setServiceForm((p) => ({ ...p, isActive: e.target.checked }))
+                  }
+                  className="rounded text-indigo-600"
+                />
+                Active Service
+              </label>
+            </div>
+          </div>
+        </form>
       </Modal>
     </div>
   );
 }
-
-/* INTERACTIVE STYLING SPECIFICATIONS OBJECT */
-const styles = {
-  pageContainer: {
-    padding: "32px",
-    background: "#f8fafc",
-    minHeight: "100vh",
-    fontFamily: "'Inter', system-ui, sans-serif",
-  },
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: "28px",
-  },
-  headerTitle: {
-    fontSize: "26px",
-    fontWeight: "700",
-    color: "#0f172a",
-    margin: 0,
-    letterSpacing: "-0.5px",
-  },
-  headerSubtitle: {
-    fontSize: "14px",
-    color: "#64748b",
-    margin: "4px 0 0 0",
-  },
-  createBtn: {
-    padding: "10px 20px",
-    borderRadius: "10px",
-    fontWeight: "600",
-    fontSize: "14px",
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-    cursor: "pointer",
-    border: "none",
-    boxShadow: "0 4px 12px rgba(79, 70, 229, 0.25)",
-  },
-  cardContainer: {
-    background: "#ffffff",
-    borderRadius: "16px",
-    border: "1px solid #e2e8f0",
-    boxShadow: "0 4px 20px rgba(0,0,0,0.02)",
-    overflow: "hidden",
-  },
-  emptyState: {
-    padding: "60px 20px",
-    textAlign: "center",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-  },
-  table: {
-    width: "100%",
-    borderCollapse: "collapse",
-    textAlign: "left",
-  },
-  tableHeaderRow: {
-    background: "#f1f5f9",
-    borderBottom: "1px solid #e2e8f0",
-  },
-  th: {
-    padding: "16px 20px",
-    fontSize: "13px",
-    fontWeight: "600",
-    color: "#475569",
-    textTransform: "uppercase",
-    letterSpacing: "0.5px",
-  },
-  tableBodyRow: {
-    borderBottom: "1px solid #f1f5f9",
-    transition: "all 0.2s ease",
-  },
-  td: {
-    padding: "16px 20px",
-    verticalAlign: "middle",
-    fontSize: "14px",
-    color: "#334155",
-  },
-  thumbnailContainer: {
-    width: "44px",
-    height: "44px",
-    borderRadius: "8px",
-    background: "#f1f5f9",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    border: "1px solid #e2e8f0",
-  },
-  tableThumbnail: {
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
-  },
-  productNameText: {
-    fontWeight: "600",
-    color: "#0f172a",
-    display: "block",
-  },
-  subBadge: {
-    fontSize: "11px",
-    color: "#64748b",
-    marginTop: "2px",
-  },
-  categoryBadge: {
-    background: "#eff6ff",
-    color: "#1d4ed8",
-    padding: "4px 10px",
-    borderRadius: "99px",
-    fontSize: "12px",
-    fontWeight: "500",
-  },
-  priceText: {
-    fontWeight: "600",
-    color: "#0f172a",
-  },
-  discountIndicator: {
-    marginLeft: "6px",
-    background: "#dcfce7",
-    color: "#15803d",
-    fontSize: "11px",
-    padding: "2px 6px",
-    borderRadius: "4px",
-    fontWeight: "600",
-  },
-  stockStatusDot: (stock) => ({
-    width: "8px",
-    height: "8px",
-    borderRadius: "50%",
-    background: stock > 10 ? "#22c55e" : stock > 0 ? "#f59e0b" : "#ef4444",
-  }),
-  actionBtn: {
-    border: "1px solid #e2e8f0",
-    background: "#ffffff",
-    padding: "8px",
-    borderRadius: "8px",
-    cursor: "pointer",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    transition: "all 0.15s ease",
-  },
-
-  /* MODAL MODERN REARCHITECTING Styles */
-  modalSplitWrapper: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1.3fr",
-    gap: "32px",
-    alignItems: "start",
-    padding: "10px 5px",
-    maxHeight: "70vh",
-    overflowY: "auto",
-  },
-  modalLeftStudio: {
-    position: "sticky",
-    top: 0,
-    background: "#f8fafc",
-    padding: "20px",
-    borderRadius: "12px",
-    border: "1px solid #e2e8f0",
-  },
-  studioTitle: {
-    fontSize: "15px",
-    fontWeight: "600",
-    color: "#0f172a",
-    margin: "0 0 4px 0",
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-  },
-  studioSubtitle: {
-    fontSize: "12px",
-    color: "#64748b",
-    margin: "0 0 16px 0",
-    lineHeight: "1.4",
-  },
-  dropzone: {
-    border: "2px dashed #cbd5e1",
-    background: "#ffffff",
-    borderRadius: "12px",
-    padding: "32px 16px",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    cursor: "pointer",
-    transition: "all 0.2s ease",
-  },
-  imageGridPreview: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(75px, 1fr))",
-    gap: "12px",
-    marginTop: "20px",
-  },
-  imageCard: {
-    position: "relative",
-    aspectRatio: "1/1",
-    borderRadius: "10px",
-    overflow: "hidden",
-    border: "1px solid #e2e8f0",
-    boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-  },
-  previewImage: {
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
-  },
-  coverBadge: {
-    position: "absolute",
-    bottom: "4px",
-    left: "4px",
-    background: "#4f46e5",
-    color: "#ffffff",
-    fontSize: "9px",
-    fontWeight: "700",
-    padding: "1px 5px",
-    borderRadius: "3px",
-    textTransform: "uppercase",
-  },
-  imageDeleteBtn: {
-    position: "absolute",
-    top: "4px",
-    right: "4px",
-    background: "rgba(239, 68, 68, 0.9)",
-    color: "#ffffff",
-    border: "none",
-    width: "20px",
-    height: "20px",
-    borderRadius: "50%",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    cursor: "pointer",
-    backdropFilter: "blur(4px)",
-  },
-  modalRightForm: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "24px",
-  },
-  formSection: {
-    background: "#ffffff",
-    borderRadius: "8px",
-  },
-  sectionHeading: {
-    fontSize: "14px",
-    fontWeight: "600",
-    color: "#4f46e5",
-    margin: "0 0 14px 0",
-    paddingBottom: "6px",
-    borderBottom: "1px solid #f1f5f9",
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-  },
-  formGrid: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: "16px",
-  },
-  inputWrapper: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "6px",
-  },
-  inputLabel: {
-    fontSize: "13px",
-    fontWeight: "500",
-    color: "#475569",
-  },
-  prefixIcon: {
-    position: "absolute",
-    left: "12px",
-    top: "50%",
-    transform: "translateY(-50%)",
-    color: "#94a3b8",
-    fontWeight: "500",
-  },
-  suffixIcon: {
-    position: "absolute",
-    right: "12px",
-    top: "50%",
-    transform: "translateY(-50%)",
-    color: "#94a3b8",
-    fontWeight: "500",
-  },
-  checkboxLabel: {
-    display: "flex",
-    gap: "12px",
-    alignItems: "flex-start",
-    cursor: "pointer",
-    background: "#f0fdf4",
-    padding: "12px",
-    borderRadius: "10px",
-    border: "1px solid #bbf7d0",
-  },
-  checkboxInput: {
-    marginTop: "4px",
-    width: "16px",
-    height: "16px",
-    accentColor: "#22c55e",
-  },
-  modalFooter: {
-    display: "flex",
-    justifyContent: "flex-end",
-    gap: "12px",
-    width: "100%",
-  },
-  footerCancelBtn: {
-    padding: "10px 20px",
-    background: "#f1f5f9",
-    color: "#475569",
-    border: "none",
-    borderRadius: "8px",
-    fontWeight: "600",
-    cursor: "pointer",
-  },
-  footerSaveBtn: {
-    padding: "10px 24px",
-    borderRadius: "8px",
-    fontWeight: "600",
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-    cursor: "pointer",
-    border: "none",
-    boxShadow: "0 4px 12px rgba(79, 70, 229, 0.2)",
-  },
-};
-
-/* RAW CSS FOR INJECTION: Handles Interactive Hover states natively */
-const customCSS = `
-  .modern-btn-primary {
-    background: #4f46e5;
-    color: white;
-    transition: background 0.2s ease, transform 0.1s ease;
-  }
-  .modern-btn-primary:hover {
-    background: #4338ca;
-    transform: translateY(-1px);
-  }
-  .modern-btn-secondary:hover {
-    background: #e2e8f0 !important;
-  }
-  .table-row-hover:hover {
-    background-color: #f8fafc;
-  }
-  .action-btn-edit:hover {
-    color: #4f46e5;
-    border-color: #4f46e5;
-    background: #eef2ff;
-  }
-  .action-btn-delete:hover {
-    color: #ef4444;
-    border-color: #fca5a5;
-    background: #fef2f2;
-  }
-  .upload-dropzone:hover {
-    border-color: #4f46e5 !important;
-    background: #f5f3ff !important;
-  }
-  .modern-input {
-    width: 100%;
-    padding: 10px 14px;
-    border-radius: 8px;
-    border: 1px solid #cbd5e1;
-    font-size: 14px;
-    color: #1e293b;
-    outline: none;
-    box-sizing: border-box;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-  .modern-input:focus {
-    border-color: #4f46e5;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
-  }
-  .preview-image-card:hover button {
-    opacity: 1 !important;
-  }
-`;

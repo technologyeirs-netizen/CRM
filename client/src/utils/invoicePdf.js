@@ -15,7 +15,14 @@ const buildSinglePagePdf = async (elementId = "invoice-template") => {
   if (!element) throw new Error(`Element #${elementId} not found`);
 
   const canvas = await html2pdf()
-    .set({ html2canvas: { scale: 2, useCORS: true } })
+    .set({
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+      },
+    })
     .from(element)
     .toCanvas()
     .get("canvas")
@@ -33,7 +40,7 @@ const buildSinglePagePdf = async (elementId = "invoice-template") => {
 
   const x = (A4_W - w) / 2;
 
-  pdf.addImage(canvas.toDataURL("image/jpeg", 1), "JPEG", x, 0, w, h);
+  pdf.addImage(canvas.toDataURL("image/jpeg", 0.98), "JPEG", x, 0, w, h);
 
   return pdf;
 };

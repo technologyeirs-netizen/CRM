@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { websiteSyncService } from '../services/websiteSyncService';
 
 const initialForm = {
@@ -163,65 +164,106 @@ const WebsiteOrdersPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading website orders..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Order</th>
-                  <th>Customer</th>
-                  <th>Items</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Payment</th>
-                  <th>Date</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.length ? orders.map((order) => (
-                  <tr key={order._id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{order.externalOrderId}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{order.paymentMethod || 'N/A'}</div>
-                    </td>
-                    <td>
-                      <div>{order.customerName || 'N/A'}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{order.customerEmail || order.customerPhone || 'N/A'}</div>
-                    </td>
-                    <td>{Array.isArray(order.items) ? order.items.length : 0}</td>
-                    <td style={{ fontWeight: 600 }}>Rs {Number(order.totalPrice || 0).toLocaleString()}</td>
-                    <td><StatusBadge value={String(order.status || '').toLowerCase()} /></td>
-                    <td><StatusBadge value={String(order.paymentStatus || '').toLowerCase()} /></td>
-                    <td>{order.orderDate ? format(new Date(order.orderDate), 'dd MMM yyyy, hh:mm a') : 'N/A'}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(order)} title="Edit">
-                          <FiEdit2 size={14} />
-                        </button>
-                        <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(order._id, order.externalOrderId)} title="Delete">
-                          <FiTrash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={8}>
-                      <div className="empty-state">
-                        <h3>No website orders found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'externalOrderId',
+              label: 'Order',
+              accessor: (o) => `${o.externalOrderId || ''} ${o.paymentMethod || ''}`.trim(),
+              render: (order) => (
+                <div>
+                  <div className="font-semibold text-slate-900">{order.externalOrderId}</div>
+                  <div className="text-xs text-slate-500">{order.paymentMethod || 'N/A'}</div>
+                </div>
+              ),
+            },
+            {
+              key: 'customer',
+              label: 'Customer',
+              accessor: (o) =>
+                `${o.customerName || o.shippingAddress?.fullName || 'N/A'} ${o.customerEmail || o.customerPhone || ''}`.trim(),
+              render: (order) => (
+                <div>
+                  <div>{order.customerName || order.shippingAddress?.fullName || 'N/A'}</div>
+                  <div className="text-xs text-slate-500">
+                    {order.customerEmail || order.customerPhone || 'N/A'}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'itemsCount',
+              label: 'Items',
+              accessor: (o) => (Array.isArray(o.items) ? o.items.length : 0),
+            },
+            {
+              key: 'totalPrice',
+              label: 'Total',
+              accessor: (o) => Number(o.totalPrice || 0),
+              render: (o) => (
+                <span className="font-semibold tabular-nums">
+                  Rs {Number(o.totalPrice || 0).toLocaleString('en-IN')}
+                </span>
+              ),
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              accessor: (o) => o.status || '',
+              render: (order) => <StatusBadge value={String(order.status || '').toLowerCase()} />,
+            },
+            {
+              key: 'paymentStatus',
+              label: 'Payment',
+              accessor: (o) => o.paymentStatus || '',
+              render: (order) => (
+                <StatusBadge value={String(order.paymentStatus || '').toLowerCase()} />
+              ),
+            },
+            {
+              key: 'orderDate',
+              label: 'Date',
+              accessor: (o) =>
+                o.orderDate ? format(new Date(o.orderDate), 'dd MMM yyyy, hh:mm a') : 'N/A',
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (order) => (
+                <div className="inline-flex gap-1.5">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => openEdit(order)}
+                    title="Edit"
+                  >
+                    <FiEdit2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-icon btn-sm"
+                    onClick={() => handleDelete(order._id, order.externalOrderId)}
+                    title="Delete"
+                  >
+                    <FiTrash2 size={14} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+          data={orders}
+          showGlobalSearch={false}
+          emptyMessage="No website orders found"
+        />
+      )}
 
       <Modal
         isOpen={showForm}

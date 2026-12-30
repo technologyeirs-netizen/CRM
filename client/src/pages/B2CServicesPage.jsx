@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
 import SingleImageUploader from '../components/common/SingleImageUploader';
+import DataTable from '../components/common/DataTable';
 import { b2cServiceService } from '../services/b2cServiceService';
 
 const initialForm = {
@@ -108,58 +109,88 @@ const B2CServicesPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading services..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Service</th>
-                  <th>Price</th>
-                  <th>Description</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {services.length ? services.map((service) => (
-                  <tr key={service._id}>
-                    <td style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      {service.image ? (
-                        <img src={service.image} alt="" style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover' }} />
-                      ) : (
-                        <div className="stat-icon" style={{ background: 'var(--primary-light)', width: 40, height: 40 }}>
-                          <FiTool color="var(--primary)" />
-                        </div>
-                      )}
-                      <span style={{ fontWeight: 600 }}>{service.name}</span>
-                    </td>
-                    <td>Rs {Number(service.price || 0).toLocaleString()}</td>
-                    <td style={{ maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{service.description}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(service)} title="Edit">
-                          <FiEdit2 size={14} />
-                        </button>
-                        <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(service._id, service.name)} title="Delete">
-                          <FiTrash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={4}>
-                      <div className="empty-state"><h3>No services found</h3></div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'name',
+              label: 'Service',
+              accessor: (s) => s.name || '',
+              render: (service) => (
+                <div className="flex items-center gap-2.5">
+                  {service.image ? (
+                    <img
+                      src={service.image}
+                      alt=""
+                      className="w-10 h-10 rounded-lg object-cover shrink-0"
+                    />
+                  ) : (
+                    <div
+                      className="stat-icon shrink-0"
+                      style={{ background: 'var(--primary-light)', width: 40, height: 40 }}
+                    >
+                      <FiTool color="var(--primary)" />
+                    </div>
+                  )}
+                  <span className="font-semibold text-slate-900">{service.name}</span>
+                </div>
+              ),
+            },
+            {
+              key: 'price',
+              label: 'Price',
+              accessor: (s) => Number(s.price || 0),
+              render: (s) => (
+                <span className="font-semibold tabular-nums">
+                  Rs {Number(s.price || 0).toLocaleString('en-IN')}
+                </span>
+              ),
+            },
+            {
+              key: 'description',
+              label: 'Description',
+              accessor: (s) => s.description || '',
+              render: (s) => (
+                <div className="max-w-sm truncate text-slate-600">{s.description}</div>
+              ),
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (service) => (
+                <div className="inline-flex gap-1.5">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => openEdit(service)}
+                    title="Edit"
+                  >
+                    <FiEdit2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-icon btn-sm"
+                    onClick={() => handleDelete(service._id, service.name)}
+                    title="Delete"
+                  >
+                    <FiTrash2 size={14} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+          data={services}
+          emptyMessage="No services found"
+          showGlobalSearch={false}
+        />
+      )}
 
       <Modal
         isOpen={showForm}

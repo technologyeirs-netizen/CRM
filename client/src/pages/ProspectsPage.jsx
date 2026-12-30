@@ -4,8 +4,10 @@ import { FiDownload, FiEdit2, FiPlus, FiSearch, FiTrash2, FiTrendingUp, FiUpload
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { prospectService } from '../services/prospectService';
 import { useAuth } from '../context/AuthContext';
+import { ALL_TEAM_NAMES } from '../config/roles';
 
 const initialForm = {
   firstName: '',
@@ -15,6 +17,11 @@ const initialForm = {
   company: '',
   stage: 'new',
   source: 'other',
+  serviceType: 'Installation',
+  serviceStatus: 'pending',
+  priority: 'medium',
+  assignedTeam: 'Technical Team',
+  scheduledDate: '',
   estimatedValue: '',
   notes: '',
 };
@@ -28,7 +35,16 @@ const ProspectsPage = () => {
   const [showForm, setShowForm] = useState(false);
   const [editData, setEditData] = useState(null);
   const [formData, setFormData] = useState(initialForm);
-  const [filters, setFilters] = useState({ search: '', stage: '', source: '', page: 1, limit: 10 });
+  const [filters, setFilters] = useState({
+    search: '',
+    stage: '',
+    source: '',
+    serviceStatus: '',
+    assignedTeam: '',
+    priority: '',
+    page: 1,
+    limit: 10,
+  });
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const fileInputRef = useRef(null);
@@ -71,6 +87,11 @@ const ProspectsPage = () => {
       company: item.company || '',
       stage: item.stage || 'new',
       source: item.source || 'other',
+      serviceType: item.serviceType || 'Installation',
+      serviceStatus: item.serviceStatus || 'pending',
+      priority: item.priority || 'medium',
+      assignedTeam: item.assignedTeam || 'Technical Team',
+      scheduledDate: item.scheduledDate ? String(item.scheduledDate).split('T')[0] : '',
       estimatedValue: item.estimatedValue || '',
       notes: item.notes || '',
     });
@@ -266,6 +287,36 @@ const ProspectsPage = () => {
         </select>
         <select
           className="form-control filter-select"
+          value={filters.serviceStatus}
+          onChange={(e) => setFilters((p) => ({ ...p, serviceStatus: e.target.value, page: 1 }))}
+        >
+          <option value="">All Work Statuses</option>
+          {['scheduled', 'pending', 'overdue', 'assigned', 'in_progress', 'completed', 'cancelled'].map((st) => (
+            <option key={st} value={st}>{st.replace('_', ' ')}</option>
+          ))}
+        </select>
+        <select
+          className="form-control filter-select"
+          value={filters.assignedTeam}
+          onChange={(e) => setFilters((p) => ({ ...p, assignedTeam: e.target.value, page: 1 }))}
+        >
+          <option value="">All Teams</option>
+          {ALL_TEAM_NAMES.map((team) => (
+            <option key={team} value={team}>{team}</option>
+          ))}
+        </select>
+        <select
+          className="form-control filter-select"
+          value={filters.priority}
+          onChange={(e) => setFilters((p) => ({ ...p, priority: e.target.value, page: 1 }))}
+        >
+          <option value="">All Priorities</option>
+          {['low', 'medium', 'high', 'urgent', 'critical'].map((pr) => (
+            <option key={pr} value={pr}>{pr}</option>
+          ))}
+        </select>
+        <select
+          className="form-control filter-select"
           value={filters.source}
           onChange={(e) => setFilters((p) => ({ ...p, source: e.target.value, page: 1 }))}
         >
@@ -276,67 +327,96 @@ const ProspectsPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
-          <Spinner />
-        ) : (
-          <>
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Contact</th>
-                    <th>Company</th>
-                    <th>Stage</th>
-                    <th>Source</th>
-                    <th>Estimated Value</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {prospectsList.length ? prospectsList.map((item) => (
-                    <tr key={item._id}>
-                      <td style={{ fontWeight: 600 }}>{item.firstName} {item.lastName}</td>
-                      <td>
-                        <div>{item.email}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.phone}</div>
-                      </td>
-                      <td>{item.company || '—'}</td>
-                      <td><span className="badge badge-info">{item.stage}</span></td>
-                      <td style={{ textTransform: 'capitalize' }}>{item.source?.replace('_', ' ')}</td>
-                      <td>₹{Number(item.estimatedValue || 0).toLocaleString()}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(item)} title="Edit">
-                            <FiEdit2 size={14} />
-                          </button>
-                          {isAdmin && (
-                            <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(item._id, `${item.firstName} ${item.lastName}`)} title="Delete">
-                              <FiTrash2 size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )) : (
-                    <tr><td colSpan={7}><div className="empty-state"><h3>No service requests found</h3></div></td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="pagination">
-              <span>Showing {prospectsList.length} of {total} service requests</span>
-              <div className="pagination-controls">
-                <button className="btn btn-secondary btn-sm" disabled={filters.page <= 1} onClick={() => setFilters((p) => ({ ...p, page: p.page - 1 }))}>Previous</button>
-                <span style={{ padding: '5px 10px', fontSize: 13 }}>Page {filters.page} of {totalPages}</span>
-                <button className="btn btn-secondary btn-sm" disabled={filters.page >= totalPages} onClick={() => setFilters((p) => ({ ...p, page: p.page + 1 }))}>Next</button>
+      <DataTable
+        columns={[
+          {
+            key: 'name',
+            label: 'Name',
+            accessor: (item) => `${item.firstName || ''} ${item.lastName || ''} ${item.company || ''}`.trim(),
+            render: (item) => (
+              <div>
+                <div style={{ fontWeight: 600 }}>{item.firstName} {item.lastName}</div>
+                {item.company && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.company}</div>}
               </div>
-            </div>
-          </>
-        )}
-      </div>
+            ),
+          },
+          {
+            key: 'contact',
+            label: 'Contact',
+            accessor: (item) => `${item.email || ''} ${item.phone || ''}`.trim(),
+            render: (item) => (
+              <div>
+                <div>{item.email}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.phone}</div>
+              </div>
+            ),
+          },
+          {
+            key: 'serviceType',
+            label: 'Team / Service',
+            accessor: (item) => `${item.assignedTeam || 'Technical Team'} ${item.serviceType || 'Service'}`.trim(),
+            render: (item) => (
+              <div>
+                <div style={{ fontWeight: 500 }}>{item.assignedTeam || 'Technical Team'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  {item.serviceType || 'Service'} • {item.priority || 'medium'}
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: 'serviceStatus',
+            label: 'Work Status',
+            accessor: (item) => (item.serviceStatus || 'pending').replace('_', ' '),
+            render: (item) => (
+              <span className="badge badge-info" style={{ textTransform: 'capitalize' }}>
+                {(item.serviceStatus || 'pending').replace('_', ' ')}
+              </span>
+            ),
+          },
+          {
+            key: 'stage',
+            label: 'Stage',
+            accessor: (item) => item.stage || '',
+            render: (item) => <span className="badge badge-secondary">{item.stage}</span>,
+          },
+          {
+            key: 'estimatedValue',
+            label: 'Estimated Value',
+            accessor: (item) => Number(item.estimatedValue || 0),
+            render: (item) => `₹${Number(item.estimatedValue || 0).toLocaleString()}`,
+          },
+          {
+            key: 'actions',
+            label: 'Actions',
+            filterable: false,
+            sortable: false,
+            align: 'right',
+            render: (item) => (
+              <div style={{ display: 'inline-flex', gap: 4 }}>
+                <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(item)} title="Edit">
+                  <FiEdit2 size={14} />
+                </button>
+                {isAdmin && (
+                  <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(item._id, `${item.firstName} ${item.lastName}`)} title="Delete">
+                    <FiTrash2 size={14} />
+                  </button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+        data={prospectsList}
+        loading={loading}
+        emptyMessage="No service requests found"
+        searchPlaceholder="Search service requests across columns..."
+        serverPagination={{
+          page: filters.page,
+          totalPages,
+          total,
+          onPageChange: (nextPage) => setFilters((p) => ({ ...p, page: nextPage })),
+        }}
+      />
 
       <Modal
         isOpen={showForm}
@@ -399,6 +479,42 @@ const ProspectsPage = () => {
           </div>
           <div className="form-row">
             <div className="form-group">
+              <label className="form-label">Service Type</label>
+              <input className="form-control" placeholder="e.g. Installation, AMC, Repair" value={formData.serviceType} onChange={(e) => setFormData((p) => ({ ...p, serviceType: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Assigned Team</label>
+              <select className="form-control" value={formData.assignedTeam} onChange={(e) => setFormData((p) => ({ ...p, assignedTeam: e.target.value }))}>
+                {ALL_TEAM_NAMES.map((team) => (
+                  <option key={team} value={team}>{team}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Work Status</label>
+              <select className="form-control" value={formData.serviceStatus} onChange={(e) => setFormData((p) => ({ ...p, serviceStatus: e.target.value }))}>
+                {['scheduled', 'pending', 'overdue', 'assigned', 'in_progress', 'completed', 'cancelled'].map((st) => (
+                  <option key={st} value={st}>{st.replace('_', ' ')}</option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Priority</label>
+              <select className="form-control" value={formData.priority} onChange={(e) => setFormData((p) => ({ ...p, priority: e.target.value }))}>
+                {['low', 'medium', 'high', 'urgent', 'critical'].map((pr) => (
+                  <option key={pr} value={pr}>{pr}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Scheduled Date</label>
+              <input type="date" className="form-control" value={formData.scheduledDate} onChange={(e) => setFormData((p) => ({ ...p, scheduledDate: e.target.value }))} />
+            </div>
+            <div className="form-group">
               <label className="form-label">Stage</label>
               <select className="form-control" value={formData.stage} onChange={(e) => setFormData((p) => ({ ...p, stage: e.target.value }))}>
                 {['new', 'qualified', 'proposal', 'negotiation', 'won', 'lost'].map((stage) => (
@@ -406,14 +522,14 @@ const ProspectsPage = () => {
                 ))}
               </select>
             </div>
-            <div className="form-group">
-              <label className="form-label">Source</label>
-              <select className="form-control" value={formData.source} onChange={(e) => setFormData((p) => ({ ...p, source: e.target.value }))}>
-                {['referral', 'website', 'social_media', 'cold_call', 'market', 'other'].map((source) => (
-                  <option key={source} value={source}>{source}</option>
-                ))}
-              </select>
-            </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Source</label>
+            <select className="form-control" value={formData.source} onChange={(e) => setFormData((p) => ({ ...p, source: e.target.value }))}>
+              {['referral', 'website', 'social_media', 'cold_call', 'market', 'other'].map((source) => (
+                <option key={source} value={source}>{source}</option>
+              ))}
+            </select>
           </div>
           <div className="form-group">
             <label className="form-label">Notes</label>

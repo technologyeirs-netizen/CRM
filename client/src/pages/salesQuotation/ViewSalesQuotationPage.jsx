@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { downloadInvoicePdf, openInvoicePdf } from "../../utils/invoicePdf";
-import { ArrowLeft, Download, Printer, ArrowRightLeft } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  Download,
+  Printer,
+  ArrowRightLeft,
+  Eye,
+  EyeOff,
+  FileText,
+} from "lucide-react";
+import { useNavigate, useParams, Link } from "react-router-dom";
 
 import { salesQuotationService } from "../../services/salesQuotationService";
 import InvoiceTemplate from "../../components/invoiceTemplate/InvoiceTemplate";
@@ -12,6 +20,9 @@ export default function ViewSalesQuotationPage() {
   const { id } = useParams();
 
   const [quotation, setQuotation] = useState(null);
+  const [watermarkEnabled, setWatermarkEnabled] = useState(true);
+  const [watermarkText, setWatermarkText] = useState("");
+  const [converting, setConverting] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -23,7 +34,10 @@ export default function ViewSalesQuotationPage() {
   const loadQuotation = async () => {
     try {
       const res = await salesQuotationService.getById(id);
-      setQuotation(res.data.quotation);
+      const q = res.data.quotation;
+      setQuotation(q);
+      setWatermarkEnabled(q?.showWatermark !== false);
+      setWatermarkText(q?.watermarkText || "");
     } catch (error) {
       console.log("LOAD SALES QUOTATION ERROR =>", error);
     }
@@ -32,31 +46,37 @@ export default function ViewSalesQuotationPage() {
   const handleConvertToInvoice = async () => {
     try {
       const ok = window.confirm(
-        "Convert this quotation to a Sales Invoice? This will deduct the item quantities from stock."
+        `Convert Quotation ${quotation.fullQuotationNumber} to a Sales Invoice? The quotation number (${quotation.fullQuotationNumber}) will be preserved as the reference, and product stock will be deducted.`
       );
       if (!ok) return;
 
+      setConverting(true);
       const res = await salesQuotationService.convertToInvoice(id, {});
 
       if (res.data.success) {
-        toast.success("Quotation converted to Sales Invoice successfully");
-        navigate("/invoice");
+        toast.success(
+          `Converted! Quotation reference ${quotation.fullQuotationNumber} retained on Invoice ${res.data.invoice?.fullInvoiceNumber}`
+        );
+        navigate(`/invoice/view/${res.data.invoice?._id || ""}`);
       }
     } catch (error) {
       toast.error(
         error?.response?.data?.message ||
           "Failed to convert quotation to invoice"
       );
+    } finally {
+      setConverting(false);
     }
   };
 
   if (!quotation) {
-    return <div className="p-10">Loading...</div>;
+    return (
+      <div className="min-h-screen bg-[#f5f7fb] flex items-center justify-center text-slate-500 font-medium">
+        Loading quotation details...
+      </div>
+    );
   }
 
-  // The InvoiceTemplate is reused as-is (same layout, same fields).
-  // We only remap the quotation's field names onto the names the
-  // template already expects (fullInvoiceNumber / invoiceDate).
   const templateData = {
     ...quotation,
     fullInvoiceNumber: quotation.fullQuotationNumber,
@@ -68,76 +88,121 @@ export default function ViewSalesQuotationPage() {
       ?.trim()
       ?.replace(/\s+/g, "_")
       ?.toUpperCase();
-
     const quotationNo = quotation.fullQuotationNumber?.replace(/\//g, "_");
-
-    return `${customer}_Quotation_${quotationNo}`;
+    return `${customer || "CUSTOMER"}_Quotation_${quotationNo}`;
   };
 
   const downloadPDF = () => {
-  downloadInvoicePdf(generateFileName(), "invoice-template");
-};
+    downloadInvoicePdf(generateFileName(), "invoice-template");
+  };
 
   const printQuotation = () => {
-  openInvoicePdf("invoice-template");
-};
+    openInvoicePdf("invoice-template");
+  };
 
   return (
     <div className="min-h-screen bg-[#f5f7fb] p-6">
       {/* HEADER */}
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 mb-6">
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 mb-5">
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate(-1)}
-            className="w-11 h-11 rounded-2xl bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-100"
+            className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center hover:bg-slate-100"
           >
             <ArrowLeft size={18} />
           </button>
 
           <div>
-            <h1 className="text-3xl font-bold text-slate-800">
-              Sales Quotation Details
-            </h1>
+            <div className="flex items-center gap-3 flex-wrap">
+              <h1 className="text-2xl font-bold text-slate-800">
+                Quotation Details
+              </h1>
+              <span
+                className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+                  quotation.status === "Converted"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                }`}
+              >
+                {quotation.status === "Converted" ? "Quotation • Converted" : "Quotation • Open"}
+              </span>
+              {quotation.status === "Converted" && quotation.convertedInvoiceId && (
+                <Link
+                  to={`/invoice/view/${quotation.convertedInvoiceId}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+                >
+                  <FileText size={13} />
+                  Linked Invoice: {quotation.convertedInvoiceNumber}
+                </Link>
+              )}
+            </div>
 
-            <p className="text-slate-500 text-sm mt-1">
+            <p className="text-slate-500 text-xs mt-1">
               {quotation.status === "Converted"
-                ? `Converted to Invoice ${quotation.convertedInvoiceNumber}`
-                : "Item quantity has not been deducted from stock yet"}
+                ? `Quotation ${quotation.fullQuotationNumber} retained as reference on Invoice ${quotation.convertedInvoiceNumber}`
+                : "Quotation number and prefix remain unchanged after invoice conversion. Stock is deducted upon conversion."}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Watermark Controls */}
+          <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 h-10">
+            <button
+              type="button"
+              onClick={() => setWatermarkEnabled((v) => !v)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-indigo-600"
+              title="Toggle document watermark"
+            >
+              {watermarkEnabled ? <Eye size={14} className="text-indigo-600" /> : <EyeOff size={14} className="text-slate-400" />}
+              Watermark
+            </button>
+            {watermarkEnabled && (
+              <input
+                type="text"
+                value={watermarkText}
+                onChange={(e) => setWatermarkText(e.target.value)}
+                placeholder="QUOTATION"
+                className="w-28 text-xs border-l border-slate-200 pl-2 outline-none text-slate-700"
+              />
+            )}
+          </div>
+
           {quotation.status !== "Converted" && (
             <button
               onClick={handleConvertToInvoice}
-              className="h-11 px-5 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-2 text-sm font-medium"
+              disabled={converting}
+              className="h-10 px-4 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-2 text-sm font-medium disabled:opacity-60"
             >
-              <ArrowRightLeft size={16} />
-              Convert to Invoice
+              <ArrowRightLeft size={15} />
+              {converting ? "Converting..." : "Convert to Invoice"}
             </button>
           )}
 
           <button
             onClick={printQuotation}
-            className="h-11 px-5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 flex items-center gap-2 text-sm font-medium"
+            className="h-10 px-4 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 flex items-center gap-2 text-sm font-medium"
           >
-            <Printer size={16} />
+            <Printer size={15} />
             Print
           </button>
 
           <button
             onClick={downloadPDF}
-            className="h-11 px-5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-100 flex items-center gap-2 text-sm font-medium"
+            className="h-10 px-4 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 flex items-center gap-2 text-sm font-medium"
           >
-            <Download size={16} />
-            Download
+            <Download size={15} />
+            Download PDF
           </button>
         </div>
       </div>
 
       <div className="flex justify-center">
-        <InvoiceTemplate invoice={templateData} />
+        <InvoiceTemplate
+          invoice={templateData}
+          documentType="quotation"
+          watermarkOverride={{ enabled: watermarkEnabled, text: watermarkText }}
+        />
       </div>
     </div>
   );

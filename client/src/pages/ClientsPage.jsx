@@ -6,6 +6,7 @@ import { clientService } from '../services/clientService';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
 import StatusBadge from '../components/common/StatusBadge';
+import DataTable from '../components/common/DataTable';
 import ClientForm from '../components/clients/ClientForm';
 import { useAuth } from '../context/AuthContext';
 import { format } from 'date-fns'; 
@@ -225,107 +226,97 @@ const ClientsPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
-          <Spinner />
-        ) : (
-          <>
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Client</th>
-                    <th>Phone</th>
-                    <th>Company</th>
-                    <th>Status</th>
-                    <th>Source</th>
-                    <th>Total Value</th>
-                    <th>Assigned To</th>
-                    <th>Added</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {clients.length ? (
-                    clients.map((c) => (
-                      <tr key={c._id}>
-                        <td>
-                          <div style={{ fontWeight: 500 }}>{c.firstName} {c.lastName}</div>
-                          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.email}</div>
-                        </td>
-                        <td>{c.phone}</td>
-                        <td>{c.company || '—'}</td>
-                        <td><StatusBadge value={c.status} /></td>
-                        <td style={{ textTransform: 'capitalize', fontSize: 12 }}>{c.source?.replace('_', ' ')}</td>
-                        <td style={{ fontWeight: 600 }}>
-                          {c.totalPurchaseValue > 0 ? `₹${c.totalPurchaseValue.toLocaleString()}` : '—'}
-                        </td>
-                        <td style={{ fontSize: 12 }}>
-                          {c.assignedToUser?.name || <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>}
-                        </td>
-                        <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          {format(new Date(c.createdAt), 'dd MMM yyyy')}
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            <Link to={`/clients/${c._id}`} className="btn btn-secondary btn-icon btn-sm" title="View">
-                              <FiEye size={14} />
-                            </Link>
-                            <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(c)} title="Edit">
-                              <FiEdit2 size={14} />
-                            </button>
-                            {canAssign && (
-                              <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openAssign(c)} title="Assign">
-                                <FiUserCheck size={14} />
-                              </button>
-                            )}
-                            {isAdmin && (
-                              <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(c._id, `${c.firstName} ${c.lastName}`)} title="Delete">
-                                <FiTrash2 size={14} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={9}>
-                        <div className="empty-state">
-                          <h3>No clients found</h3>
-                          <p>Add your first client to get started</p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="pagination">
-              <span>Showing {clients.length} of {total} clients</span>
-              <div className="pagination-controls">
-                <button
-                  className="btn btn-secondary btn-sm"
-                  disabled={filters.page <= 1}
-                  onClick={() => setFilters((p) => ({ ...p, page: p.page - 1 }))}
-                >
-                  Previous
-                </button>
-                <span style={{ padding: '5px 10px', fontSize: 13 }}>
-                  Page {filters.page} of {totalPages}
-                </span>
-                <button
-                  className="btn btn-secondary btn-sm"
-                  disabled={filters.page >= totalPages}
-                  onClick={() => setFilters((p) => ({ ...p, page: p.page + 1 }))}
-                >
-                  Next
-                </button>
+      <DataTable
+        columns={[
+          {
+            key: 'name',
+            label: 'Client',
+            accessor: (c) => `${c.firstName || ''} ${c.lastName || ''} ${c.email || ''}`.trim(),
+            render: (c) => (
+              <div>
+                <div style={{ fontWeight: 600 }}>{c.firstName} {c.lastName}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.email}</div>
               </div>
-            </div>
-          </>
-        )}
-      </div>
+            ),
+          },
+          { key: 'phone', label: 'Phone', accessor: (c) => c.phone || '—' },
+          { key: 'company', label: 'Company', accessor: (c) => c.company || '—' },
+          {
+            key: 'status',
+            label: 'Status',
+            accessor: (c) => c.status || '',
+            render: (c) => <StatusBadge value={c.status} />,
+          },
+          {
+            key: 'source',
+            label: 'Source',
+            accessor: (c) => (c.source || '').replace('_', ' '),
+            render: (c) => <span style={{ textTransform: 'capitalize', fontSize: 12 }}>{c.source?.replace('_', ' ')}</span>,
+          },
+          {
+            key: 'totalPurchaseValue',
+            label: 'Total Value',
+            accessor: (c) => Number(c.totalPurchaseValue || 0),
+            render: (c) => (
+              <span style={{ fontWeight: 600 }}>
+                {c.totalPurchaseValue > 0 ? `₹${c.totalPurchaseValue.toLocaleString()}` : '—'}
+              </span>
+            ),
+          },
+          {
+            key: 'assignedToUser',
+            label: 'Assigned To',
+            accessor: (c) => c.assignedToUser?.name || 'Unassigned',
+            render: (c) => (
+              <span style={{ fontSize: 12 }}>
+                {c.assignedToUser?.name || <span style={{ color: 'var(--text-muted)' }}>Unassigned</span>}
+              </span>
+            ),
+          },
+          {
+            key: 'createdAt',
+            label: 'Added',
+            accessor: (c) => format(new Date(c.createdAt), 'dd MMM yyyy'),
+          },
+          {
+            key: 'actions',
+            label: 'Actions',
+            filterable: false,
+            sortable: false,
+            align: 'right',
+            render: (c) => (
+              <div style={{ display: 'inline-flex', gap: 4 }} onClick={(e) => e.stopPropagation()}>
+                <Link to={`/clients/${c._id}`} className="btn btn-secondary btn-icon btn-sm" title="View">
+                  <FiEye size={14} />
+                </Link>
+                <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(c)} title="Edit">
+                  <FiEdit2 size={14} />
+                </button>
+                {canAssign && (
+                  <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openAssign(c)} title="Assign">
+                    <FiUserCheck size={14} />
+                  </button>
+                )}
+                {isAdmin && (
+                  <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(c._id, `${c.firstName} ${c.lastName}`)} title="Delete">
+                    <FiTrash2 size={14} />
+                  </button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+        data={clients}
+        loading={loading}
+        emptyMessage="No clients found"
+        searchPlaceholder="Search clients across columns..."
+        serverPagination={{
+          page: filters.page,
+          totalPages,
+          total,
+          onPageChange: (nextPage) => setFilters((p) => ({ ...p, page: nextPage })),
+        }}
+      />
 
       <ClientForm
         isOpen={showForm}

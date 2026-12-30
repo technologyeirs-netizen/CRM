@@ -11,12 +11,29 @@ const salesQuotationItemSchema = new mongoose.Schema(
       ref: "WebsiteProduct",
     },
 
+    itemType: {
+      type: String,
+      enum: ["product", "service"],
+      default: "product",
+    },
+
+    itemRefModel: {
+      type: String,
+      enum: ["WebsiteProduct", "WebsiteService"],
+      default: "WebsiteProduct",
+    },
+
     name: {
       type: String,
       required: true,
     },
 
     itemCode: {
+      type: String,
+      default: "",
+    },
+
+    serialNumber: {
       type: String,
       default: "",
     },
@@ -29,6 +46,17 @@ const salesQuotationItemSchema = new mongoose.Schema(
     measuringUnit: {
       type: String,
       default: "",
+    },
+
+    gstClassification: {
+      type: String,
+      default: "",
+    },
+
+    pricingMode: {
+      type: String,
+      enum: ["without_tax", "with_tax"],
+      default: "without_tax",
     },
 
     qty: {
@@ -356,6 +384,56 @@ const salesQuotationSchema = new mongoose.Schema(
     },
 
     // =====================================
+    // BILLING OPTIONS, REFERENCE & WATERMARK
+    // =====================================
+    billingOption: {
+      type: String,
+      default: "Standard Supply",
+      trim: true,
+    },
+
+    pricingMode: {
+      type: String,
+      enum: ["without_tax", "with_tax"],
+      default: "without_tax",
+    },
+
+    referenceNumber: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    referredBy: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    referenceNotes: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    showWatermark: {
+      type: Boolean,
+      default: true,
+    },
+
+    watermarkText: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    // =====================================
     // STATUS / CONVERSION
     // =====================================
 
@@ -375,6 +453,11 @@ const salesQuotationSchema = new mongoose.Schema(
     convertedInvoiceNumber: {
       type: String,
       default: "",
+    },
+
+    convertedAt: {
+      type: Date,
+      default: null,
     },
   },
   {

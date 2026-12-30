@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { followUpService } from '../services/followUpService';
 import Spinner from '../components/common/Spinner';
 import StatusBadge from '../components/common/StatusBadge';
+import DataTable from '../components/common/DataTable';
 import FollowUpForm from '../components/followups/FollowUpForm';
 import { useAuth } from '../context/AuthContext';
 import { format, isPast } from 'date-fns';
@@ -143,94 +144,104 @@ const FollowUpsPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
-          <Spinner />
-        ) : (
-          <>
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Client</th>
-                    <th>Label</th>
-                    <th>Schedule</th>
-                    <th>Priority</th>
-                    <th>Status</th>
-                    <th>Assigned</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {followUps.length ? (
-                    followUps.map((f) => (
-                      <tr key={f._id}>
-                        <td>
-                          <div style={{ fontWeight: 500 }}>{f.title}</div>
-                          {f.description && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{f.description.substring(0, 50)}...</div>}
-                        </td>
-                        <td>
-                          <Link to={`/clients/${f.client?._id}`} style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 500, fontSize: 13 }}>
-                            {f.client?.firstName} {f.client?.lastName}
-                          </Link>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f.client?.phone}</div>
-                        </td>
-                        <td>
-                          <span className={`label-tag ${getLabelClass(f.label)}`}>{f.label}</span>
-                        </td>
-                        <td>
-                          <div style={{ fontSize: 13, fontWeight: 500, color: f.status === 'overdue' ? 'var(--danger)' : 'inherit' }}>
-                            {format(new Date(f.scheduledDate), 'dd MMM yyyy')}
-                          </div>
-                          {f.scheduledTime && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f.scheduledTime}</div>}
-                        </td>
-                        <td><StatusBadge value={f.priority} /></td>
-                        <td><StatusBadge value={f.status} /></td>
-                        <td style={{ fontSize: 12 }}>{f.assignedTo?.name || f.scheduledBy?.name}</td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            {f.status !== 'completed' && f.status !== 'cancelled' && (
-                              <button className="btn btn-success btn-icon btn-sm" title="Mark Complete" onClick={() => handleMarkComplete(f._id)}>
-                                <FiCheck size={13} />
-                              </button>
-                            )}
-                            <button className="btn btn-secondary btn-icon btn-sm" title="Edit" onClick={() => { setEditData(f); setShowForm(true); }}>
-                              <FiEdit2 size={13} />
-                            </button>
-                            {isAdmin && (
-                              <button className="btn btn-danger btn-icon btn-sm" title="Delete" onClick={() => handleDelete(f._id)}>
-                                <FiTrash2 size={13} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={8}>
-                        <div className="empty-state">
-                          <h3>No follow-ups found</h3>
-                          <p>Schedule your first follow-up to get started</p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="pagination">
-              <span>Showing {followUps.length} of {total} follow-ups</span>
-              <div className="pagination-controls">
-                <button className="btn btn-secondary btn-sm" disabled={filters.page <= 1} onClick={() => setFilters((p) => ({ ...p, page: p.page - 1 }))}>Previous</button>
-                <span style={{ padding: '5px 10px', fontSize: 13 }}>Page {filters.page} of {totalPages}</span>
-                <button className="btn btn-secondary btn-sm" disabled={filters.page >= totalPages} onClick={() => setFilters((p) => ({ ...p, page: p.page + 1 }))}>Next</button>
+      <DataTable
+        columns={[
+          {
+            key: 'title',
+            label: 'Title',
+            accessor: (f) => f.title || '',
+            render: (f) => (
+              <div>
+                <div style={{ fontWeight: 500 }}>{f.title}</div>
+                {f.description && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{f.description.substring(0, 50)}...</div>}
               </div>
-            </div>
-          </>
-        )}
-      </div>
+            ),
+          },
+          {
+            key: 'client',
+            label: 'Client',
+            accessor: (f) => `${f.client?.firstName || ''} ${f.client?.lastName || ''} ${f.client?.phone || ''}`.trim(),
+            render: (f) => (
+              <div>
+                <Link to={`/clients/${f.client?._id}`} style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 500, fontSize: 13 }}>
+                  {f.client?.firstName} {f.client?.lastName}
+                </Link>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f.client?.phone}</div>
+              </div>
+            ),
+          },
+          {
+            key: 'label',
+            label: 'Label',
+            accessor: (f) => f.label || '',
+            render: (f) => <span className={`label-tag ${getLabelClass(f.label)}`}>{f.label}</span>,
+          },
+          {
+            key: 'scheduledDate',
+            label: 'Schedule',
+            accessor: (f) => format(new Date(f.scheduledDate), 'dd MMM yyyy'),
+            render: (f) => (
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 500, color: f.status === 'overdue' ? 'var(--danger)' : 'inherit' }}>
+                  {format(new Date(f.scheduledDate), 'dd MMM yyyy')}
+                </div>
+                {f.scheduledTime && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f.scheduledTime}</div>}
+              </div>
+            ),
+          },
+          {
+            key: 'priority',
+            label: 'Priority',
+            accessor: (f) => f.priority || '',
+            render: (f) => <StatusBadge value={f.priority} />,
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            accessor: (f) => f.status || '',
+            render: (f) => <StatusBadge value={f.status} />,
+          },
+          {
+            key: 'assignedTo',
+            label: 'Assigned',
+            accessor: (f) => f.assignedTo?.name || f.scheduledBy?.name || '—',
+          },
+          {
+            key: 'actions',
+            label: 'Actions',
+            filterable: false,
+            sortable: false,
+            align: 'right',
+            render: (f) => (
+              <div style={{ display: 'inline-flex', gap: 4 }}>
+                {f.status !== 'completed' && f.status !== 'cancelled' && (
+                  <button className="btn btn-success btn-icon btn-sm" title="Mark Complete" onClick={() => handleMarkComplete(f._id)}>
+                    <FiCheck size={13} />
+                  </button>
+                )}
+                <button className="btn btn-secondary btn-icon btn-sm" title="Edit" onClick={() => { setEditData(f); setShowForm(true); }}>
+                  <FiEdit2 size={13} />
+                </button>
+                {isAdmin && (
+                  <button className="btn btn-danger btn-icon btn-sm" title="Delete" onClick={() => handleDelete(f._id)}>
+                    <FiTrash2 size={13} />
+                  </button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+        data={followUps}
+        loading={loading}
+        emptyMessage="No follow-ups found"
+        searchPlaceholder="Search follow-ups across columns..."
+        serverPagination={{
+          page: filters.page,
+          totalPages,
+          total,
+          onPageChange: (nextPage) => setFilters((p) => ({ ...p, page: nextPage })),
+        }}
+      />
 
       <FollowUpForm isOpen={showForm} onClose={() => setShowForm(false)} editData={editData} onSaved={fetchData} />
     </div>

@@ -9,6 +9,7 @@ import {
 
 import { convertedQuotationService } from "../../services/convertedQuotationService";
 import { toast } from "react-hot-toast";
+import DataTable from "../../components/common/DataTable";
 
 export default function ConvertedQuotationsPage() {
   const navigate = useNavigate();
@@ -92,7 +93,7 @@ export default function ConvertedQuotationsPage() {
   const handleDeleteQuotation = async (id) => {
     try {
       const ok = window.confirm(
-        "Delete this converted quotation? The stock deducted for it will be restored."
+        "Delete this quotation? The stock deducted for it will be restored."
       );
       if (!ok) return;
 
@@ -100,7 +101,7 @@ export default function ConvertedQuotationsPage() {
 
       setQuotations((prev) => prev.filter((item) => item._id !== id));
 
-      toast.success("Converted quotation deleted");
+      toast.success("Quotation deleted");
     } catch (error) {
       toast.error(
         error?.response?.data?.message || "Failed to delete quotation"
@@ -114,163 +115,107 @@ export default function ConvertedQuotationsPage() {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="text-xl font-semibold text-gray-800">
-            Converted Quotations
+            Quotations
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Invoices that were converted to a quotation. Converting an
-            invoice deducts its item quantities from stock.
+            Quotations linked with sales invoices.
           </p>
         </div>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-visible">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-[#f1f3f5] text-gray-600 text-xs font-semibold uppercase border-b border-gray-200">
-              <th className="py-3 px-4">Date</th>
-              <th className="py-3 px-4">Quotation Number</th>
-              <th className="py-3 px-4">Party Name</th>
-              <th className="py-3 px-4">Invoice No</th>
-              <th className="py-3 px-4">Amount</th>
-              <th className="py-3 px-4">Status</th>
-              <th className="py-3 px-4 w-12"></th>
-            </tr>
-          </thead>
-
-          <tbody className="text-sm text-gray-700 divide-y divide-gray-100">
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-gray-500">
-                  Loading converted quotations...
-                </td>
-              </tr>
-            ) : quotations.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-gray-400">
-                  No converted quotations found. Convert an invoice from the
-                  Invoices page to see it here.
-                </td>
-              </tr>
-            ) : (
-              quotations.map((quotation, index) => (
-                <tr
-                  key={quotation._id}
+      <DataTable
+        columns={[
+          {
+            key: "quotationDate",
+            label: "Date",
+            accessor: (q) => formatDate(q.quotationDate),
+            render: (q) => (
+              <span className="text-gray-500">{formatDate(q.quotationDate)}</span>
+            ),
+          },
+          {
+            key: "fullQuotationNumber",
+            label: "Quotation Number",
+            accessor: (q) => q.fullQuotationNumber || "",
+            render: (q) => (
+              <span className="font-medium text-indigo-700">
+                {q.fullQuotationNumber}
+              </span>
+            ),
+          },
+          {
+            key: "party",
+            label: "Party Name",
+            accessor: (q) => q.party?.name || "—",
+            render: (q) => (
+              <span className="font-medium text-gray-800">
+                {q.party?.name || "—"}
+              </span>
+            ),
+          },
+          {
+            key: "salesInvoiceNumber",
+            label: "Invoice No",
+            accessor: (q) => q.salesInvoiceNumber || "—",
+          },
+          {
+            key: "totalAmount",
+            label: "Amount",
+            accessor: (q) => Number(q.totalAmount || 0),
+            render: (q) => (
+              <span className="font-semibold text-gray-800 tabular-nums">
+                ₹ {Number(q.totalAmount || 0).toLocaleString("en-IN")}
+              </span>
+            ),
+          },
+          {
+            key: "status",
+            label: "Status",
+            accessor: (q) => q.status || "Quotation",
+            render: (q) => (
+              <span className="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                {q.status}
+              </span>
+            ),
+          },
+          {
+            key: "actions",
+            label: "Actions",
+            filterable: false,
+            sortable: false,
+            align: "right",
+            render: (quotation) => (
+              <div
+                className="inline-flex items-center gap-1.5"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
                   onClick={() => handleViewQuotation(quotation._id)}
-                  className={`hover:bg-gray-50 transition-colors cursor-pointer ${
-                    activeMenuIndex === index ? "bg-slate-50" : ""
-                  }`}
+                  className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:text-indigo-700"
+                  title="View Quotation"
                 >
-                  <td className="py-4 px-4 text-gray-500">
-                    {formatDate(quotation.quotationDate)}
-                  </td>
-
-                  <td className="py-4 px-4 font-medium text-gray-700">
-                    {quotation.fullQuotationNumber}
-                  </td>
-
-                  <td className="py-4 px-4 font-medium text-gray-800">
-                    {quotation.party?.name}
-                  </td>
-
-                  <td className="py-4 px-4 text-gray-700">
-                    {quotation.salesInvoiceNumber}
-                  </td>
-
-                  <td className="py-4 px-4 font-semibold text-gray-800">
-                    ₹{" "}
-                    {Number(quotation.totalAmount || 0).toLocaleString(
-                      "en-IN"
-                    )}
-                  </td>
-
-                  <td className="py-4 px-4">
-                    <span className="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      {quotation.status}
-                    </span>
-                  </td>
-
-                  <td
-                    className="py-4 px-4 text-right relative"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      onClick={(e) => toggleActionMenu(index, e)}
-                      className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100"
-                    >
-                      <MoreVertical size={16} />
-                    </button>
-
-                    {activeMenuIndex === index && (
-                      <div
-                        ref={menuRef}
-                        className="absolute right-12 top-2 w-44 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1"
-                      >
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleViewQuotation(quotation._id);
-                            setActiveMenuIndex(null);
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          <FileText size={16} />
-                          View
-                        </button>
-
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteQuotation(quotation._id);
-                            setActiveMenuIndex(null);
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 size={16} className="text-red-500" />
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-
-        {/* Pagination */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100">
-          <p className="text-sm text-gray-500">
-            Page {page} of {totalPages}
-          </p>
-
-          <div className="flex items-center gap-2">
-            <button
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-              className={`px-4 py-2 rounded-lg border text-sm ${
-                page === 1
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  : "bg-white hover:bg-gray-50"
-              }`}
-            >
-              Previous
-            </button>
-
-            <button
-              disabled={page === totalPages}
-              onClick={() => setPage(page + 1)}
-              className={`px-4 py-2 rounded-lg border text-sm ${
-                page === totalPages
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  : "bg-white hover:bg-gray-50"
-              }`}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      </div>
+                  <FileText size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteQuotation(quotation._id)}
+                  className="p-1.5 rounded-lg border border-gray-200 text-red-500 hover:bg-red-50"
+                  title="Delete Quotation"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        data={quotations}
+        loading={loading}
+        emptyMessage="No quotations found."
+        onRowClick={(q) => handleViewQuotation(q._id)}
+        searchPlaceholder="Search quotation number, party, invoice no..."
+      />
 
       {/* Floating Bottom Help Icon */}
       <div className="absolute bottom-6 right-6">

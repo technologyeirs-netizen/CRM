@@ -7,12 +7,29 @@ const invoiceItemSchema = new mongoose.Schema(
       ref: "WebsiteProduct",
     },
 
+    itemType: {
+      type: String,
+      enum: ["product", "service"],
+      default: "product",
+    },
+
+    itemRefModel: {
+      type: String,
+      enum: ["WebsiteProduct", "WebsiteService"],
+      default: "WebsiteProduct",
+    },
+
     name: {
       type: String,
       required: true,
     },
 
     itemCode: {
+      type: String,
+      default: "",
+    },
+
+    serialNumber: {
       type: String,
       default: "",
     },
@@ -25,6 +42,17 @@ const invoiceItemSchema = new mongoose.Schema(
     measuringUnit: {
       type: String,
       default: "",
+    },
+
+    gstClassification: {
+      type: String,
+      default: "",
+    },
+
+    pricingMode: {
+      type: String,
+      enum: ["without_tax", "with_tax"],
+      default: "without_tax",
     },
 
     qty: {
@@ -303,6 +331,72 @@ const salesInvoiceSchema = new mongoose.Schema(
       type: String,
       enum: ["Paid", "Unpaid"],
       default: "Unpaid",
+    },
+
+    // =========================
+    // QUOTATION REFERENCE & WORKFLOW OPTIONS
+    // =========================
+    quotationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "SalesQuotation",
+      default: null,
+    },
+
+    quotationPrefix: {
+      type: String,
+      default: "",
+    },
+
+    quotationNumber: {
+      type: String,
+      default: "",
+    },
+
+    quotationReference: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    billingOption: {
+      type: String,
+      default: "Standard Supply",
+      trim: true,
+    },
+
+    pricingMode: {
+      type: String,
+      enum: ["without_tax", "with_tax"],
+      default: "without_tax",
+    },
+
+    referenceNumber: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    referredBy: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    referenceNotes: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    showWatermark: {
+      type: Boolean,
+      default: true,
+    },
+
+    watermarkText: {
+      type: String,
+      default: "",
+      trim: true,
     },
 
     // Who (which logged-in Account team user) created this invoice — used

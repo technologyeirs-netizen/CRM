@@ -3,6 +3,7 @@ import { FiBriefcase, FiCalendar, FiClock, FiEdit2, FiMail, FiMapPin, FiPhone, F
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { employeeService } from '../services/employeeService';
 import { distributionService } from '../services/distributionService';
 import { useAuth } from '../context/AuthContext';
@@ -203,77 +204,96 @@ const EmployeeDashboardPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-header">
-          <h3>Assigned Work</h3>
-        </div>
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Assignment</th>
-                <th>Service Request</th>
-                <th>Current Status</th>
-                <th>Priority</th>
-                <th>Assigned On</th>
-                <th>Client Details</th>
-                <th>Update Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {assignments.length ? assignments.map((item) => (
-                <tr key={item._id}>
-                  <td style={{ fontWeight: 600 }}>{item.assignmentId}</td>
-                  <td>
-                    <div>{item.client?.firstName} {item.client?.lastName}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.client?.company || item.client?.email || '—'}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.client?.phone || '—'}</div>
-                    {item.client?.address?.city && (
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {[item.client.address.city, item.client.address.state].filter(Boolean).join(', ')}
-                      </div>
-                    )}
-                  </td>
-                  <td>{String(item.status || '').replace('_', ' ')}</td>
-                  <td>{String(item.priority || '').charAt(0).toUpperCase() + String(item.priority || '').slice(1)}</td>
-                  <td>{item.assignedAt ? new Date(item.assignedAt).toLocaleDateString() : '—'}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={!item.client}
-                      onClick={() => setViewClient(item.client)}
-                    >
-                      View Details
-                    </button>
-                  </td>
-                  <td>
-                    <select
-                      className="form-control"
-                      value={item.status}
-                      disabled={statusSavingId === item._id}
-                      onChange={(e) => handleStatusChange(item._id, e.target.value)}
-                    >
-                      {allowedStatuses.map((status) => (
-                        <option key={status} value={status}>{status.replace('_', ' ')}</option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              )) : (
-                <tr>
-                  <td colSpan={7}>
-                    <div className="empty-state">
-                      <h3>No assignments yet</h3>
-                      <p>Assignments will appear here when an admin allocates work to you.</p>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <DataTable
+        columns={[
+          {
+            key: 'assignmentId',
+            label: 'Assignment',
+            accessor: (item) => item.assignmentId || '',
+            render: (item) => <span className="font-semibold">{item.assignmentId}</span>,
+          },
+          {
+            key: 'serviceRequest',
+            label: 'Service Request',
+            accessor: (item) =>
+              `${item.client?.firstName || ''} ${item.client?.lastName || ''} ${item.client?.company || item.client?.email || ''} ${item.client?.phone || ''}`.trim(),
+            render: (item) => (
+              <div>
+                <div className="font-medium text-slate-900">
+                  {item.client?.firstName} {item.client?.lastName}
+                </div>
+                <div className="text-xs text-slate-500">
+                  {item.client?.company || item.client?.email || '—'}
+                </div>
+                <div className="text-xs text-slate-500">{item.client?.phone || '—'}</div>
+                {item.client?.address?.city && (
+                  <div className="text-xs text-slate-500">
+                    {[item.client.address.city, item.client.address.state].filter(Boolean).join(', ')}
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            key: 'status',
+            label: 'Current Status',
+            accessor: (item) => String(item.status || '').replace('_', ' '),
+          },
+          {
+            key: 'priority',
+            label: 'Priority',
+            accessor: (item) =>
+              String(item.priority || '').charAt(0).toUpperCase() +
+              String(item.priority || '').slice(1),
+          },
+          {
+            key: 'assignedAt',
+            label: 'Assigned On',
+            accessor: (item) =>
+              item.assignedAt ? new Date(item.assignedAt).toLocaleDateString() : '—',
+          },
+          {
+            key: 'clientDetails',
+            label: 'Client Details',
+            filterable: false,
+            sortable: false,
+            render: (item) => (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={!item.client}
+                onClick={() => setViewClient(item.client)}
+              >
+                View Details
+              </button>
+            ),
+          },
+          {
+            key: 'updateStatus',
+            label: 'Update Status',
+            filterable: false,
+            sortable: false,
+            render: (item) => (
+              <select
+                className="form-control"
+                value={item.status}
+                disabled={statusSavingId === item._id}
+                onChange={(e) => handleStatusChange(item._id, e.target.value)}
+              >
+                {allowedStatuses.map((status) => (
+                  <option key={status} value={status}>{status.replace('_', ' ')}</option>
+                ))}
+              </select>
+            ),
+          },
+        ]}
+        data={assignments}
+        emptyMessage="No assignments yet — assignments will appear when work is allocated to you."
+        searchPlaceholder="Search assignment ID, customer, status, priority..."
+        toolbarExtra={
+          <span className="text-xs font-semibold text-slate-500">Assigned Work</span>
+        }
+      />
 
       <Modal
         isOpen={showProfileForm}

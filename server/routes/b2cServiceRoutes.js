@@ -11,13 +11,13 @@ const { protect, authorize } = require('../middleware/auth');
 
 router
   .route('/')
-  .get(protect, authorize('admin', 'b2c'), getServices)
-  .post(protect, authorize('admin', 'b2c'), createService);
+  .get(protect, authorize('admin', 'b2c', 'account', 'delivery', 'sales', 'service'), getServices)
+  .post(protect, authorize('admin', 'b2c', 'account'), createService);
 
 router
   .route('/:id')
-  .get(protect, authorize('admin', 'b2c'), getServiceById)
-  .put(protect, authorize('admin', 'b2c'), updateService)
-  .delete(protect, authorize('admin', 'b2c'), deleteService);
+  .get(protect, authorize('admin', 'b2c', 'account', 'delivery', 'sales', 'service'), getServiceById)
+  .put(protect, authorize('admin', 'b2c', 'account'), updateService)
+  .delete(protect, authorize('admin', 'b2c', 'account'), deleteService);
 
 module.exports = router;

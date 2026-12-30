@@ -16,7 +16,10 @@ import InvoiceHeader from "../../components/invoice/InvoiceHeader";
 import SalesInvoicePartySection from "../../components/invoice/SalesInvoicePartySection";
 import InvoiceMetaSection from "../../components/invoice/InvoiceMetaSection";
 import InvoiceItemsTable from "../../components/invoice/InvoiceItemsTable";
-import { useInvoiceCalculations } from "../../hooks/useInvoiceCalculations";
+import {
+  useInvoiceCalculations,
+  normalizePrefix,
+} from "../../hooks/useInvoiceCalculations";
 import InvoiceSummarySection from "../../components/invoice/InvoiceSummarySection";
 import InvoiceNotesSection from "../../components/invoice/invoiceNotesSection";
 import InvoiceBankDetailsSection from "../../components/invoice/InvoiceBankDetailsSection";
@@ -91,6 +94,14 @@ export default function CreateSalesInvoicePage() {
   const [autoRoundOff, setAutoRoundOff] = useState(false);
   const [amountReceived, setAmountReceived] = useState(0);
   const [isEditMode, setIsEditMode] = useState(false);
+
+  const [billingOption, setBillingOption] = useState("Standard Supply");
+  const [pricingMode, setPricingMode] = useState("without_tax");
+  const [referenceNumber, setReferenceNumber] = useState("");
+  const [referredBy, setReferredBy] = useState("");
+  const [showWatermark, setShowWatermark] = useState(true);
+  const [watermarkText, setWatermarkText] = useState("");
+  const [quotationReference, setQuotationReference] = useState("");
   const [paymentMode, setPaymentMode] = useState("Cash");
 
   // --- API Search / Dummy List placeholders ---
@@ -277,10 +288,8 @@ useEffect(() => {
   if (!pref) return;
 
   setInvoicePrefix(
-  `${pref.invoicePrefix || ""}${
-    pref.financialYear || ""
-  }/`
-);
+    normalizePrefix(pref.invoicePrefix, pref.financialYear)
+  );
 
   setInvoiceNumber(
     String(pref.currentInvoiceNumber ?? 1).padStart(4, "0")
@@ -291,6 +300,15 @@ useEffect(() => {
   setPaymentMode(pref.defaultPaymentMode ?? "Cash");
 
   setAutoRoundOff(pref.autoRoundOff ?? false);
+
+  if (salesSettings?.billingPreferences) {
+    setBillingOption(salesSettings.billingPreferences.defaultBillingOption || "Standard Supply");
+    setPricingMode(salesSettings.billingPreferences.defaultPricingMode || "without_tax");
+  }
+  if (salesSettings?.watermarkPreferences) {
+    setShowWatermark(salesSettings.watermarkPreferences.enabled !== false);
+    setWatermarkText(salesSettings.watermarkPreferences.defaultText || "");
+  }
 }, [salesSettings, invoiceId]);
 
 
@@ -314,6 +332,7 @@ useEffect(() => {
     selectedTCS,
     autoRoundOff,
     amountReceived,
+    pricingMode,
   });
 
   const invoiceStatus =
@@ -430,6 +449,13 @@ useEffect(() => {
 
       status: invoiceStatus,
       markAsPaid,
+
+      billingOption,
+      pricingMode,
+      referenceNumber,
+      referredBy,
+      showWatermark,
+      watermarkText,
     };
 
     if (isEditMode) {
@@ -494,6 +520,12 @@ useEffect(() => {
       item?._id ||
       `${Date.now()}-${index}`,
 
+    itemType: item?.itemType || "product",
+    itemRefModel: item?.itemRefModel || "WebsiteProduct",
+    serialNumber: item?.serialNumber || "",
+    gstClassification: item?.gstClassification || "",
+    pricingMode: item?.pricingMode || invoice?.pricingMode || "without_tax",
+
     name: item?.name || "",
 
     itemCode: item?.itemCode || "",
@@ -515,17 +547,11 @@ useEffect(() => {
     ),
 
     measuringUnit:
-      item?.measuringUnit || "PCS",
+      item?.measuringUnit || (item?.itemType === "service" ? "Service" : "PCS"),
   })
 );
 
       setInvoiceItems(formattedItems);
-      console.log("Invoice Loaded");
-
-      console.log(invoice);
-
-      console.log(formattedItems);
-      console.log(invoice?.invoiceItems);
 
       // BASIC FIELDS
       setInvoicePrefix(invoice?.invoicePrefix || "");
@@ -556,6 +582,13 @@ useEffect(() => {
 
       setMarkAsPaid(invoice?.markAsFullyPaid || false);
       setSelectedBankDetails(invoice.bankDetails);
+      setBillingOption(invoice?.billingOption || "Standard Supply");
+      setPricingMode(invoice?.pricingMode || "without_tax");
+      setReferenceNumber(invoice?.referenceNumber || "");
+      setReferredBy(invoice?.referredBy || "");
+      setShowWatermark(invoice?.showWatermark !== false);
+      setWatermarkText(invoice?.watermarkText || "");
+      setQuotationReference(invoice?.quotationReference || "");
     } catch (error) {
       console.log(error);
 
@@ -571,12 +604,13 @@ useEffect(() => {
 const handleAddItemClick = (product, qty = 1) => {
   if (!product) return;
 
+  const isService = product.itemType === "service";
   const addQty = Number(qty) > 0 ? Number(qty) : 1;
-  const availableStock = Number(product.stock || 0);
+  const availableStock = isService ? 0 : Number(product.stock || 0);
 
-  // Same product already added?
+  // Same product/service already added?
   const existingItem = invoiceItems.find(
-    (i) => i._id === product._id
+    (i) => i._id === product._id && (i.itemType || "product") === (product.itemType || "product")
   );
 
   if (existingItem) {
@@ -586,7 +620,7 @@ const handleAddItemClick = (product, qty = 1) => {
 
         let nextQty = Number(i.qty || 1) + addQty;
 
-        if (availableStock > 0 && nextQty > availableStock) {
+        if (!isService && availableStock > 0 && nextQty > availableStock) {
           nextQty = availableStock;
         }
 
@@ -598,14 +632,18 @@ const handleAddItemClick = (product, qty = 1) => {
       ...prev,
       {
         _id: product._id,
+        itemType: product.itemType || "product",
+        itemRefModel: product.itemRefModel || (isService ? "WebsiteService" : "WebsiteProduct"),
+        serialNumber: product.serialNumber || "",
+        gstClassification: product.gstClassification || "",
 
-        name: product.productName || "",
+        name: product.productName || product.name || "",
 
         itemCode: product.modelNo || "",
 
-        hsnCode: product.hsn || "",
+        hsnCode: product.hsn || product.sacCode || "",
 
-        qty: availableStock > 0 ? Math.min(addQty, availableStock) : addQty,
+        qty: !isService && availableStock > 0 ? Math.min(addQty, availableStock) : addQty,
 
         salesPrice: Number(product.price || 0),
 
@@ -613,11 +651,12 @@ const handleAddItemClick = (product, qty = 1) => {
 
         discountOnSalesPrice: Number(product.discount || 0),
 
-        tax: Number(product.tax || product.gstTaxRate || 0),
+        tax: Number(product.tax ?? product.gstTaxRate ?? 0),
 
         availableStock,
 
-        measuringUnit: "PCS",
+        measuringUnit:
+          product.measuringUnit || (isService ? "Service" : "PCS"),
       },
     ]);
   }
@@ -668,10 +707,22 @@ const handleAddItemClick = (product, qty = 1) => {
 
             dueDate={dueDate}
             setDueDate={setDueDate}
+
+            billingOption={billingOption}
+            setBillingOption={setBillingOption}
+            pricingMode={pricingMode}
+            setPricingMode={setPricingMode}
+            referenceNumber={referenceNumber}
+            setReferenceNumber={setReferenceNumber}
+            referredBy={referredBy}
+            setReferredBy={setReferredBy}
+            showWatermark={showWatermark}
+            setShowWatermark={setShowWatermark}
+            watermarkText={watermarkText}
+            setWatermarkText={setWatermarkText}
+            quotationReference={quotationReference}
           />
         </div>
-
-        {/* ITEMS TABLE */}
 
         {/* ITEMS TABLE */}
 
@@ -683,6 +734,7 @@ const handleAddItemClick = (product, qty = 1) => {
           totalTax={totalTax}
           subtotal={subtotal}
           setShowItemModal={setShowItemModal}
+          pricingMode={pricingMode}
         />
 
         {/* BOTTOM SECTIONS */}

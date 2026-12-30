@@ -3,6 +3,7 @@ import { FiEdit2, FiPlus, FiSave, FiTrash2 } from "react-icons/fi";
 import toast from "react-hot-toast";
 import Spinner from "../../components/common/Spinner";
 import Modal from "../../components/common/Modal";
+import DataTable from "../../components/common/DataTable";
 import { categoryService } from "../../services/categoryService";
 
 const CategoriesPage = () => {
@@ -242,104 +243,68 @@ const CategoriesPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-header">
-          <h3>Categories</h3>
-
+      <DataTable
+        columns={[
+          {
+            key: "name",
+            label: "Name",
+            accessor: (c) => c.name || "",
+            render: (c) => <strong>{c.name}</strong>,
+          },
+          {
+            key: "itemType",
+            label: "Type",
+            accessor: (c) => c.itemType || "",
+            render: (c) => (
+              <span className="capitalize">{c.itemType}</span>
+            ),
+          },
+          {
+            key: "description",
+            label: "Description",
+            accessor: (c) => c.description || "N/A",
+          },
+          {
+            key: "actions",
+            label: "Actions",
+            filterable: false,
+            sortable: false,
+            align: "right",
+            render: (category) => (
+              <div className="inline-flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-sm"
+                  onClick={() => openEditCategoryForm(category)}
+                  title="Edit Category"
+                >
+                  <FiEdit2 size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-icon btn-sm"
+                  onClick={() => deleteCategory(category._id)}
+                  title="Delete Category"
+                >
+                  <FiTrash2 size={14} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        data={filteredCategories}
+        emptyMessage={
+          categories.length === 0
+            ? "No categories created yet."
+            : "No categories match the current filters."
+        }
+        showGlobalSearch={false}
+        toolbarExtra={
           <span className="badge badge-info">
-            {filteredCategories.length} /{" "}
-            {categories.length}
+            {filteredCategories.length} / {categories.length}
           </span>
-        </div>
-
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Description</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredCategories.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    style={{
-                      textAlign: "center",
-                      color: "#64748b",
-                    }}
-                  >
-                    {categories.length === 0
-                      ? "No categories created yet."
-                      : "No categories match the current filters."}
-                  </td>
-                </tr>
-              ) : (
-                filteredCategories.map(
-                  (category) => (
-                    <tr key={category._id}>
-                      <td>
-                        <strong>
-                          {category.name}
-                        </strong>
-                      </td>
-
-                      <td
-                        style={{
-                          textTransform:
-                            "capitalize",
-                        }}
-                      >
-                        {category.itemType}
-                      </td>
-
-                      <td>
-                        {category.description ||
-                          "N/A"}
-                      </td>
-
-                      <td>
-                        <div
-                          style={{
-                            display: "flex",
-                            gap: 8,
-                          }}
-                        >
-                          <button
-                            className="btn btn-secondary btn-icon btn-sm"
-                            onClick={() =>
-                              openEditCategoryForm(
-                                category
-                              )
-                            }
-                          >
-                            <FiEdit2 size={14} />
-                          </button>
-
-                          <button
-                            className="btn btn-danger btn-icon btn-sm"
-                            onClick={() =>
-                              deleteCategory(
-                                category._id
-                              )
-                            }
-                          >
-                            <FiTrash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                )
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        }
+      />
 
       <Modal
         isOpen={showCategoryModal}

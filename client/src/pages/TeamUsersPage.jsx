@@ -3,6 +3,7 @@ import { FiCheckCircle, FiClock, FiPlus, FiShield, FiTrash2, FiUserPlus, FiXCirc
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { userService } from '../services/userService';
 import { roleService } from '../services/roleService';
 import { useAuth } from '../context/AuthContext';
@@ -222,94 +223,113 @@ const TeamUsersPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-header">
-          <h3>{isSuperAdmin ? 'All Team Logins' : 'My Invited Colleagues'}</h3>
-        </div>
-        <div className="table-responsive">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Password</th>
-                <th>Team</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Active</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.length === 0 ? (
-                <tr>
-                  <td colSpan={8}>
-                    <div className="empty-state">
-                      <h3>No users yet</h3>
-                      <p>Click "Add {isSuperAdmin ? 'Team User' : 'Colleague'}" to invite someone.</p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                users.map((u) => (
-                  <tr key={u.id}>
-                    <td>{u.name}</td>
-                    <td>{u.email}</td>
-                    <td style={{ fontFamily: 'monospace' }}>{u.password || '—'}</td>
-                    <td>{ROLE_LABELS[u.role] || u.role}</td>
-                    <td>{u.customRole?.name || <span style={{ color: 'var(--text-secondary)' }}>Full team access</span>}</td>
-                    <td><StatusPill status={u.status} /></td>
-                    <td>{u.isActive ? 'Yes' : 'No'}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {isSuperAdmin && u.status === 'pending' && (
-                          <>
-                            <button
-                              className="btn btn-primary btn-sm"
-                              disabled={actingId === u.id}
-                              onClick={() => handleApprove(u.id)}
-                            >
-                              <FiCheckCircle size={14} /> Approve
-                            </button>
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              disabled={actingId === u.id}
-                              onClick={() => handleReject(u.id)}
-                            >
-                              <FiXCircle size={14} /> Reject
-                            </button>
-                          </>
-                        )}
-                        {isSuperAdmin && u.status !== 'pending' && u.role !== 'admin' && u.role !== 'superadmin' && (
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            disabled={actingId === u.id}
-                            onClick={() => handleToggleActive(u)}
-                          >
-                            {u.isActive ? 'Deactivate' : 'Activate'}
-                          </button>
-                        )}
-                        {isSuperAdmin && u.role !== 'admin' && u.role !== 'superadmin' && (
-                          <button
-                            className="btn btn-danger btn-sm"
-                            disabled={actingId === u.id}
-                            onClick={() => handleDelete(u.id)}
-                          >
-                            <FiTrash2 size={14} />
-                          </button>
-                        )}
-                        {!isSuperAdmin && u.status === 'pending' && (
-                          <span style={{ color: '#b45309', fontSize: 12 }}>Waiting for Super Admin</span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <DataTable
+        columns={[
+          {
+            key: 'name',
+            label: 'Name',
+            accessor: (u) => u.name || '',
+            render: (u) => <span className="font-semibold text-slate-900">{u.name}</span>,
+          },
+          {
+            key: 'email',
+            label: 'Email',
+            accessor: (u) => u.email || '',
+          },
+          {
+            key: 'password',
+            label: 'Password',
+            accessor: (u) => u.password || '—',
+            render: (u) => <span className="font-mono text-xs">{u.password || '—'}</span>,
+          },
+          {
+            key: 'team',
+            label: 'Team',
+            accessor: (u) => ROLE_LABELS[u.role] || u.role || '',
+          },
+          {
+            key: 'customRole',
+            label: 'Role',
+            accessor: (u) => u.customRole?.name || 'Full team access',
+            render: (u) =>
+              u.customRole?.name || <span className="text-slate-500">Full team access</span>,
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            accessor: (u) => u.status || '',
+            render: (u) => <StatusPill status={u.status} />,
+          },
+          {
+            key: 'isActive',
+            label: 'Active',
+            accessor: (u) => (u.isActive ? 'Yes' : 'No'),
+          },
+          {
+            key: 'actions',
+            label: 'Actions',
+            filterable: false,
+            sortable: false,
+            align: 'right',
+            render: (u) => (
+              <div className="inline-flex flex-wrap gap-1.5 justify-end">
+                {isSuperAdmin && u.status === 'pending' && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={actingId === u.id}
+                      onClick={() => handleApprove(u.id)}
+                    >
+                      <FiCheckCircle size={14} /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={actingId === u.id}
+                      onClick={() => handleReject(u.id)}
+                    >
+                      <FiXCircle size={14} /> Reject
+                    </button>
+                  </>
+                )}
+                {isSuperAdmin && u.status !== 'pending' && u.role !== 'admin' && u.role !== 'superadmin' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={actingId === u.id}
+                    onClick={() => handleToggleActive(u)}
+                  >
+                    {u.isActive ? 'Deactivate' : 'Activate'}
+                  </button>
+                )}
+                {isSuperAdmin && u.role !== 'admin' && u.role !== 'superadmin' && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    disabled={actingId === u.id}
+                    onClick={() => handleDelete(u.id)}
+                  >
+                    <FiTrash2 size={14} />
+                  </button>
+                )}
+                {!isSuperAdmin && u.status === 'pending' && (
+                  <span className="text-amber-700 text-xs">Waiting for Super Admin</span>
+                )}
+              </div>
+            ),
+          },
+        ]}
+        data={users}
+        emptyMessage={`No users yet — click Add ${isSuperAdmin ? 'Team User' : 'Colleague'} to invite someone.`}
+        searchPlaceholder="Search user name, email, team, role, status..."
+        rowKey={(u, idx) => u.id || u._id || idx}
+        toolbarExtra={
+          <span className="text-xs font-semibold text-slate-500">
+            {isSuperAdmin ? 'All Team Logins' : 'My Invited Colleagues'}
+          </span>
+        }
+      />
 
       <Modal
         isOpen={showForm}

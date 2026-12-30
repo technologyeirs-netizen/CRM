@@ -17,6 +17,7 @@ import {
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { fsmAdminService } from '../services/fsmAdminService';
 
 const DOC_FIELDS = [
@@ -194,62 +195,76 @@ const FsmRequestsPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Phone</th>
-                  <th>Email</th>
-                  <th>Bank Account</th>
-                  <th>Documents</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length ? (
-                  filtered.map((r) => (
-                    <tr key={r._id}>
-                      <td style={{ fontWeight: 600 }}>{r.fullName}</td>
-                      <td>{r.phone}</td>
-                      <td>{r.email}</td>
-                      <td>
-                        {r.ifscCode} · ****{String(r.accountNumber || '').slice(-4)}
-                      </td>
-                      <td>
-                        <span className={`badge ${r.documentsSubmitted ? 'badge-success' : 'badge-secondary'}`}>
-                          {r.documentsSubmitted ? 'Submitted' : 'Pending'}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`badge ${STATUS_BADGE[r.status] || 'badge-secondary'}`}>{r.status}</span>
-                      </td>
-                      <td>
-                        <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openDetail(r)} title="View & Review">
-                          <FiEye size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={7}>
-                      <div className="empty-state">
-                        <h3>No FSM requests found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'fullName',
+              label: 'Name',
+              accessor: (r) => r.fullName || '',
+              render: (r) => <span className="font-semibold">{r.fullName}</span>,
+            },
+            {
+              key: 'phone',
+              label: 'Phone',
+              accessor: (r) => r.phone || '',
+            },
+            {
+              key: 'email',
+              label: 'Email',
+              accessor: (r) => r.email || '',
+            },
+            {
+              key: 'bankAccount',
+              label: 'Bank Account',
+              accessor: (r) => `${r.ifscCode || ''} ${r.accountNumber || ''}`.trim(),
+              render: (r) => `${r.ifscCode} · ****${String(r.accountNumber || '').slice(-4)}`,
+            },
+            {
+              key: 'documentsSubmitted',
+              label: 'Documents',
+              accessor: (r) => (r.documentsSubmitted ? 'Submitted' : 'Pending'),
+              render: (r) => (
+                <span className={`badge ${r.documentsSubmitted ? 'badge-success' : 'badge-secondary'}`}>
+                  {r.documentsSubmitted ? 'Submitted' : 'Pending'}
+                </span>
+              ),
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              accessor: (r) => r.status || '',
+              render: (r) => (
+                <span className={`badge ${STATUS_BADGE[r.status] || 'badge-secondary'}`}>{r.status}</span>
+              ),
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (r) => (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-sm"
+                  onClick={() => openDetail(r)}
+                  title="View & Review"
+                >
+                  <FiEye size={14} />
+                </button>
+              ),
+            },
+          ]}
+          data={filtered}
+          emptyMessage="No FSM requests found"
+          searchPlaceholder="Search technician requests..."
+        />
+      )}
 
       <Modal
         isOpen={Boolean(selected)}

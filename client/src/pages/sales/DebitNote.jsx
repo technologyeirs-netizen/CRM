@@ -14,6 +14,7 @@ import {
   X,
   Check,
 } from "lucide-react";
+import DataTable from "../../components/common/DataTable";
 
 const initialDebitNotes = [
   {
@@ -361,226 +362,100 @@ export default function DebitNotePage() {
         </div>
 
         {/* TABLE */}
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1200px]">
-            <thead className="bg-[#f8faff] border-b border-slate-200">
-              <tr>
-                <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-                  #
-                </th>
-
-                <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Date
-                </th>
-
-                <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Debit Note No
-                </th>
-
-                <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Party Name
-                </th>
-
-                <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Purchase No
-                </th>
-
-                <th className="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Amount
-                </th>
-
-                <th className="px-6 py-4 text-center text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Status
-                </th>
-
-                <th className="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredData.length > 0 ? (
-                filteredData.map((item, index) => (
-                  <tr
-                    key={item.id}
-                    className="border-b border-slate-100 hover:bg-[#fafcff] transition-all"
+        <DataTable
+          columns={[
+            {
+              key: "date",
+              label: "Date",
+              accessor: (item) => formatDate(item.date),
+            },
+            {
+              key: "debitNo",
+              label: "Debit Note No",
+              accessor: (item) => item.debitNo || "",
+              render: (item) => (
+                <span className="font-semibold text-[#5b3df5]">
+                  {item.debitNo}
+                </span>
+              ),
+            },
+            {
+              key: "party",
+              label: "Party Name",
+              accessor: (item) => item.party || "",
+              render: (item) => (
+                <span className="font-medium text-slate-700">{item.party}</span>
+              ),
+            },
+            {
+              key: "purchaseNo",
+              label: "Purchase No",
+              accessor: (item) => item.purchaseNo || "",
+            },
+            {
+              key: "amount",
+              label: "Amount",
+              align: "right",
+              accessor: (item) => Number(item.amount || 0),
+              render: (item) => (
+                <span className="font-bold text-slate-800 tabular-nums">
+                  ₹ {Number(item.amount || 0).toLocaleString("en-IN")}
+                </span>
+              ),
+            },
+            {
+              key: "status",
+              label: "Status",
+              align: "center",
+              accessor: (item) => item.status || "",
+              render: (item) => (
+                <span
+                  className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${getStatusStyle(
+                    item.status
+                  )}`}
+                >
+                  {item.status}
+                </span>
+              ),
+            },
+            {
+              key: "actions",
+              label: "Actions",
+              filterable: false,
+              sortable: false,
+              align: "right",
+              render: (item) => (
+                <div className="inline-flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center justify-center"
+                    title="View"
                   >
-                    <td className="px-6 py-5 text-sm font-medium">
-                      {index + 1}
-                    </td>
-
-                    <td className="px-6 py-5 text-sm text-slate-600 whitespace-nowrap">
-                      {formatDate(item.date)}
-                    </td>
-
-                    <td className="px-6 py-5">
-                      <span className="font-semibold text-[#5b3df5]">
-                        {item.debitNo}
-                      </span>
-                    </td>
-
-                    <td className="px-6 py-5">
-                      <div className="font-medium text-slate-700">
-                        {item.party}
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm text-slate-600">
-                      {item.purchaseNo}
-                    </td>
-
-                    <td className="px-6 py-5 text-right">
-                      <span className="font-bold text-slate-800">
-                        ₹{" "}
-                        {item.amount.toLocaleString()}
-                      </span>
-                    </td>
-
-                    <td className="px-6 py-5 text-center">
-                      <span
-                        className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${getStatusStyle(
-                          item.status
-                        )}`}
-                      >
-                        {item.status}
-                      </span>
-                    </td>
-
-                    <td className="px-6 py-5">
-                      <div className="flex items-center justify-end gap-2">
-                        <button className="w-10 h-10 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center">
-                          <Eye
-                            size={17}
-                            className="text-slate-600"
-                          />
-                        </button>
-
-                        <button className="w-10 h-10 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center">
-                          <Pencil
-                            size={16}
-                            className="text-slate-600"
-                          />
-                        </button>
-
-                        <button className="w-10 h-10 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center">
-                          <Download
-                            size={17}
-                            className="text-slate-600"
-                          />
-                        </button>
-
-                        {/* ACTION MENU */}
-
-                        <div className="relative">
-                          <button
-                            onClick={() =>
-                              setActionMenu(
-                                actionMenu ===
-                                  item.id
-                                  ? null
-                                  : item.id
-                              )
-                            }
-                            className="w-10 h-10 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center"
-                          >
-                            <MoreVertical
-                              size={16}
-                              className="text-slate-600"
-                            />
-                          </button>
-
-                          {actionMenu === item.id && (
-                            <div className="absolute right-0 mt-2 w-44 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-50">
-                              <button className="w-full h-11 px-4 text-sm flex items-center gap-3 hover:bg-slate-50">
-                                <Eye size={15} />
-                                View Note
-                              </button>
-
-                              <button className="w-full h-11 px-4 text-sm flex items-center gap-3 hover:bg-slate-50">
-                                <Pencil size={15} />
-                                Edit Note
-                              </button>
-
-                              <button className="w-full h-11 px-4 text-sm flex items-center gap-3 hover:bg-slate-50">
-                                <Download size={15} />
-                                Download PDF
-                              </button>
-
-                              <button
-                                onClick={() =>
-                                  handleDelete(
-                                    item.id
-                                  )
-                                }
-                                className="w-full h-11 px-4 text-sm flex items-center gap-3 hover:bg-red-50 text-red-500"
-                              >
-                                <Trash2 size={15} />
-                                Delete
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="py-20 text-center"
+                    <Eye size={15} className="text-slate-600" />
+                  </button>
+                  <button
+                    type="button"
+                    className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center justify-center"
+                    title="Edit"
                   >
-                    <div className="flex flex-col items-center">
-                      <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center">
-                        <FileText
-                          size={34}
-                          className="text-slate-400"
-                        />
-                      </div>
-
-                      <h3 className="mt-5 text-lg font-bold text-slate-700">
-                        No Debit Notes Found
-                      </h3>
-
-                      <p className="text-sm text-slate-500 mt-2">
-                        Try changing filters or search
-                        keyword
-                      </p>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* FOOTER */}
-
-        <div className="px-6 py-5 border-t border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <p className="text-sm text-slate-500">
-            Showing{" "}
-            <span className="font-semibold text-slate-700">
-              {filteredData.length}
-            </span>{" "}
-            results
-          </p>
-
-          <div className="flex items-center gap-2">
-            <button className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium">
-              Previous
-            </button>
-
-            <button className="w-10 h-10 rounded-xl bg-[#5b3df5] text-white text-sm font-semibold">
-              1
-            </button>
-
-            <button className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium">
-              Next
-            </button>
-          </div>
-        </div>
+                    <Pencil size={15} className="text-slate-600" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(item.id)}
+                    className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-red-50 flex items-center justify-center text-red-500"
+                    title="Delete"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+          data={filteredData}
+          emptyMessage="No Debit Notes Found"
+          searchPlaceholder="Quick search debit notes..."
+        />
       </div>
     </div>
   );

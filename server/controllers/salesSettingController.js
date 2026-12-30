@@ -59,6 +59,14 @@ exports.updateSalesSetting = async (req, res) => {
           ...setting.quotationPreferences?.toObject?.(),
           ...req.body.quotationPreferences,
         },
+        watermarkPreferences: {
+          ...setting.watermarkPreferences?.toObject?.(),
+          ...req.body.watermarkPreferences,
+        },
+        billingPreferences: {
+          ...setting.billingPreferences?.toObject?.(),
+          ...req.body.billingPreferences,
+        },
       });
     }
 

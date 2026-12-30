@@ -11,6 +11,8 @@ export const SUPERADMIN_ROLES = ["admin", "superadmin"];
 export const TEAM_ROLES = [
   "account",
   "sales",
+  "technical",
+  "marketing",
   "service",
   "delivery",
   "hr",
@@ -18,13 +20,32 @@ export const TEAM_ROLES = [
   "website",
 ];
 
+export const CORE_TEAMS = [
+  { key: "sales", label: "Sales Team" },
+  { key: "technical", label: "Technical Team" },
+  { key: "marketing", label: "Marketing Team" },
+  { key: "delivery", label: "Delivery Team / Field Team" },
+];
+
+export const ALL_TEAM_NAMES = [
+  "Sales Team",
+  "Technical Team",
+  "Marketing Team",
+  "Delivery Team / Field Team",
+  "Service Team",
+  "Account Team",
+  "HR Team",
+];
+
 export const ROLE_LABELS = {
   admin: "Super Admin",
   superadmin: "Super Admin",
   account: "Account Team",
   sales: "Sales Team",
+  technical: "Technical Team",
+  marketing: "Marketing Team",
   service: "Service Team",
-  delivery: "Delivery Team",
+  delivery: "Delivery Team / Field Team",
   hr: "HR Team",
   b2c: "B2C Team",
   website: "Website Team",
@@ -40,6 +61,8 @@ export const ROLE_HOME_ROUTE = {
   superadmin: "/dashboard",
   account: "/account",
   sales: "/sales-team",
+  technical: "/services-team",
+  marketing: "/campaigns",
   service: "/services-team",
   delivery: "/delivery-team",
   hr: "/hr",
@@ -55,6 +78,8 @@ export const getHomeRoute = (role) => ROLE_HOME_ROUTE[role] || "/employee-dashbo
 export const ROLE_MODULES = {
   account: ["account", "inventory", "purchase-history", "team"],
   sales: ["sales-team", "campaigns", "team"],
+  technical: ["service", "fsm", "team"],
+  marketing: ["campaigns", "sales-team", "team"],
   service: ["service", "fsm", "team"],
   delivery: ["delivery-team", "distribution", "fsm", "inventory", "team"],
   hr: ["hr", "employees", "fsm", "team"],

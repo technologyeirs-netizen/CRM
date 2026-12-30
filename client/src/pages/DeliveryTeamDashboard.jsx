@@ -19,16 +19,10 @@ import {
   FiXCircle,
   FiUserCheck,
 } from "react-icons/fi";
+import { analyticsService } from "../services/analyticsService";
 
 const DeliveryTeamDashboard = () => {
   const [loading, setLoading] = useState(true);
-
-  /*
-    Delivery dashboard data
-
-    Replace these values with your actual
-    delivery / distribution / order API response.
-  */
 
   const [deliveryStats, setDeliveryStats] = useState({
     totalDeliveries: 0,
@@ -47,25 +41,32 @@ const DeliveryTeamDashboard = () => {
   useEffect(() => {
     const loadDashboard = async () => {
       try {
-        /*
-          Connect your delivery API here.
+        const res = await analyticsService.getDeliveryDashboard();
+        const st = res?.data?.stats || {};
+        const recentDist = res?.data?.recentDistributions || [];
 
-          Example:
-
-          const response =
-            await deliveryService.getStats();
-
-          setDeliveryStats(response.data);
-        */
-
-        await new Promise((resolve) =>
-          setTimeout(resolve, 500)
-        );
+        setDeliveryStats({
+          totalDeliveries: (st.totalDistributions || 0) + (st.totalChallans || 0),
+          pendingDeliveries: (st.activeDistributions || 0) + (st.fsmJobsPending || 0),
+          todayDeliveries: recentDist.length,
+          inTransit: st.fsmJobsInProgress || 0,
+          delivered: (st.completedDistributions || 0) + (st.fsmJobsCompleted || 0),
+          failedDeliveries: 0,
+          cancelled: 0,
+          returned: 0,
+          todayDeliveryList: recentDist.map((d) => ({
+            _id: d._id,
+            title: d.notes || "Assigned Delivery",
+            customerName: d.client
+              ? `${d.client.firstName || ""} ${d.client.lastName || ""}`.trim()
+              : "Customer",
+            address: d.client?.phone || "",
+            deliveryPerson: d.assignedTo?.name || "Unassigned",
+            status: d.status || "assigned",
+          })),
+        });
       } catch (error) {
-        console.error(
-          "Delivery Team Dashboard Error:",
-          error
-        );
+        console.error("Delivery Team Dashboard Error:", error);
       } finally {
         setLoading(false);
       }

@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { websiteSyncService } from '../services/websiteSyncService';
 
 const initialForm = {
@@ -125,58 +126,80 @@ const WebsiteContactsPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading website contacts..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Contact</th>
-                  <th>Subject</th>
-                  <th>Message</th>
-                  <th>Submitted At</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {contacts.length ? contacts.map((contact) => (
-                  <tr key={contact._id}>
-                    <td style={{ fontWeight: 600 }}>{contact.name || 'N/A'}</td>
-                    <td>
-                      <div>{contact.email || 'N/A'}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{contact.phoneNumber || 'N/A'}</div>
-                    </td>
-                    <td>{contact.subject || 'N/A'}</td>
-                    <td style={{ minWidth: 280 }}>{contact.message || 'N/A'}</td>
-                    <td>{contact.createdAt ? format(new Date(contact.createdAt), 'dd MMM yyyy, hh:mm a') : 'N/A'}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(contact)} title="Edit">
-                          <FiEdit2 size={14} />
-                        </button>
-                        <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(contact._id, contact.name)} title="Delete">
-                          <FiTrash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={6}>
-                      <div className="empty-state">
-                        <h3>No website contact requests found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'name',
+              label: 'Name',
+              accessor: (c) => c.name || 'N/A',
+              render: (c) => <span className="font-semibold">{c.name || 'N/A'}</span>,
+            },
+            {
+              key: 'contact',
+              label: 'Contact',
+              accessor: (c) => `${c.email || ''} ${c.phoneNumber || ''}`.trim() || 'N/A',
+              render: (contact) => (
+                <div>
+                  <div>{contact.email || 'N/A'}</div>
+                  <div className="text-xs text-slate-500">{contact.phoneNumber || 'N/A'}</div>
+                </div>
+              ),
+            },
+            {
+              key: 'subject',
+              label: 'Subject',
+              accessor: (c) => c.subject || 'N/A',
+            },
+            {
+              key: 'message',
+              label: 'Message',
+              accessor: (c) => c.message || 'N/A',
+              render: (c) => <div className="min-w-[240px] max-w-md">{c.message || 'N/A'}</div>,
+            },
+            {
+              key: 'createdAt',
+              label: 'Submitted At',
+              accessor: (c) =>
+                c.createdAt ? format(new Date(c.createdAt), 'dd MMM yyyy, hh:mm a') : 'N/A',
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (contact) => (
+                <div className="inline-flex gap-1.5">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => openEdit(contact)}
+                    title="Edit"
+                  >
+                    <FiEdit2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-icon btn-sm"
+                    onClick={() => handleDelete(contact._id, contact.name)}
+                    title="Delete"
+                  >
+                    <FiTrash2 size={14} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+          data={contacts}
+          emptyMessage="No website contact requests found"
+          showGlobalSearch={false}
+        />
+      )}
 
       <Modal
         isOpen={showForm}

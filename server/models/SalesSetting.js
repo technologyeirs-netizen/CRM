@@ -297,6 +297,44 @@ const salesSettingSchema = new mongoose.Schema(
       },
 
     },
+
+    // =====================================
+    // WATERMARK & BILLING PREFERENCES
+    // =====================================
+    watermarkPreferences: {
+      enabled: {
+        type: Boolean,
+        default: true,
+      },
+      defaultText: {
+        type: String,
+        default: "EIRS TECHNOLOGY",
+      },
+      useStatusBased: {
+        type: Boolean,
+        default: true,
+      },
+      opacity: {
+        type: Number,
+        default: 0.08,
+      },
+    },
+
+    billingPreferences: {
+      defaultBillingOption: {
+        type: String,
+        default: "Standard Supply",
+      },
+      defaultPricingMode: {
+        type: String,
+        enum: ["without_tax", "with_tax"],
+        default: "without_tax",
+      },
+      defaultMeasuringUnit: {
+        type: String,
+        default: "PCS",
+      },
+    },
   },
   {
     timestamps: true,

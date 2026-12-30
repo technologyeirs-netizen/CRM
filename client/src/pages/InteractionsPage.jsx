@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { interactionService } from '../services/interactionService';
 import Spinner from '../components/common/Spinner';
 import StatusBadge from '../components/common/StatusBadge';
+import DataTable from '../components/common/DataTable';
 import InteractionForm from '../components/interactions/InteractionForm';
 import { useAuth } from '../context/AuthContext';
 import { format } from 'date-fns';
@@ -128,100 +129,110 @@ const InteractionsPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
-          <Spinner />
-        ) : (
-          <>
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Subject</th>
-                    <th>Client</th>
-                    <th>Type</th>
-                    <th>Channel</th>
-                    <th>Priority</th>
-                    <th>Status</th>
-                    <th>Sentiment</th>
-                    <th>Logged By</th>
-                    <th>Date</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {interactions.length ? (
-                    interactions.map((inter) => (
-                      <tr key={inter._id}>
-                        <td>
-                          <div style={{ fontWeight: 500, maxWidth: 200 }}>{inter.subject}</div>
-                          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                            {inter.description?.substring(0, 60)}...
-                          </div>
-                        </td>
-                        <td>
-                          <Link to={`/clients/${inter.client?._id}`} style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 500, fontSize: 13 }}>
-                            {inter.client?.firstName} {inter.client?.lastName}
-                          </Link>
-                        </td>
-                        <td>
-                          <span className="badge badge-secondary" style={{ textTransform: 'capitalize' }}>{inter.type}</span>
-                        </td>
-                        <td style={{ fontSize: 13, textTransform: 'capitalize' }}>{inter.channel?.replace('_', ' ')}</td>
-                        <td><StatusBadge value={inter.priority} /></td>
-                        <td><StatusBadge value={inter.status} /></td>
-                        <td>
-                          <span style={{ fontSize: 12, fontWeight: 600, textTransform: 'capitalize', color: sentimentColor[inter.sentiment] }}>
-                            {inter.sentiment}
-                          </span>
-                        </td>
-                        <td style={{ fontSize: 12 }}>{inter.loggedBy?.name}</td>
-                        <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          {format(new Date(inter.createdAt), 'dd MMM yyyy')}
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            {inter.status === 'open' && (
-                              <button className="btn btn-success btn-icon btn-sm" title="Resolve" onClick={() => handleResolve(inter._id)}>
-                                ✓
-                              </button>
-                            )}
-                            <button className="btn btn-secondary btn-icon btn-sm" title="Edit" onClick={() => { setEditData(inter); setShowForm(true); }}>
-                              <FiEdit2 size={13} />
-                            </button>
-                            {isAdmin && (
-                              <button className="btn btn-danger btn-icon btn-sm" title="Delete" onClick={() => handleDelete(inter._id)}>
-                                <FiTrash2 size={13} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={10}>
-                        <div className="empty-state">
-                          <h3>No interactions logged</h3>
-                          <p>Log your first client interaction to begin tracking</p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="pagination">
-              <span>Showing {interactions.length} of {total} interactions</span>
-              <div className="pagination-controls">
-                <button className="btn btn-secondary btn-sm" disabled={filters.page <= 1} onClick={() => setFilters((p) => ({ ...p, page: p.page - 1 }))}>Previous</button>
-                <span style={{ padding: '5px 10px', fontSize: 13 }}>Page {filters.page} of {totalPages}</span>
-                <button className="btn btn-secondary btn-sm" disabled={filters.page >= totalPages} onClick={() => setFilters((p) => ({ ...p, page: p.page + 1 }))}>Next</button>
+      <DataTable
+        columns={[
+          {
+            key: 'subject',
+            label: 'Subject',
+            accessor: (inter) => inter.subject || '',
+            render: (inter) => (
+              <div>
+                <div style={{ fontWeight: 500, maxWidth: 220 }}>{inter.subject}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  {inter.description?.substring(0, 60)}...
+                </div>
               </div>
-            </div>
-          </>
-        )}
-      </div>
+            ),
+          },
+          {
+            key: 'client',
+            label: 'Client',
+            accessor: (inter) => `${inter.client?.firstName || ''} ${inter.client?.lastName || ''}`.trim(),
+            render: (inter) => (
+              <Link to={`/clients/${inter.client?._id}`} style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 500, fontSize: 13 }}>
+                {inter.client?.firstName} {inter.client?.lastName}
+              </Link>
+            ),
+          },
+          {
+            key: 'type',
+            label: 'Type',
+            accessor: (inter) => inter.type || '',
+            render: (inter) => <span className="badge badge-secondary" style={{ textTransform: 'capitalize' }}>{inter.type}</span>,
+          },
+          {
+            key: 'channel',
+            label: 'Channel',
+            accessor: (inter) => (inter.channel || '').replace('_', ' '),
+          },
+          {
+            key: 'priority',
+            label: 'Priority',
+            accessor: (inter) => inter.priority || '',
+            render: (inter) => <StatusBadge value={inter.priority} />,
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            accessor: (inter) => inter.status || '',
+            render: (inter) => <StatusBadge value={inter.status} />,
+          },
+          {
+            key: 'sentiment',
+            label: 'Sentiment',
+            accessor: (inter) => inter.sentiment || '',
+            render: (inter) => (
+              <span style={{ fontSize: 12, fontWeight: 600, textTransform: 'capitalize', color: sentimentColor[inter.sentiment] }}>
+                {inter.sentiment}
+              </span>
+            ),
+          },
+          {
+            key: 'loggedBy',
+            label: 'Logged By',
+            accessor: (inter) => inter.loggedBy?.name || '—',
+          },
+          {
+            key: 'createdAt',
+            label: 'Date',
+            accessor: (inter) => format(new Date(inter.createdAt), 'dd MMM yyyy'),
+          },
+          {
+            key: 'actions',
+            label: 'Actions',
+            filterable: false,
+            sortable: false,
+            align: 'right',
+            render: (inter) => (
+              <div style={{ display: 'inline-flex', gap: 4 }}>
+                {inter.status === 'open' && (
+                  <button className="btn btn-success btn-icon btn-sm" title="Resolve" onClick={() => handleResolve(inter._id)}>
+                    ✓
+                  </button>
+                )}
+                <button className="btn btn-secondary btn-icon btn-sm" title="Edit" onClick={() => { setEditData(inter); setShowForm(true); }}>
+                  <FiEdit2 size={13} />
+                </button>
+                {isAdmin && (
+                  <button className="btn btn-danger btn-icon btn-sm" title="Delete" onClick={() => handleDelete(inter._id)}>
+                    <FiTrash2 size={13} />
+                  </button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+        data={interactions}
+        loading={loading}
+        emptyMessage="No interactions logged"
+        searchPlaceholder="Search interactions across columns..."
+        serverPagination={{
+          page: filters.page,
+          totalPages,
+          total,
+          onPageChange: (nextPage) => setFilters((p) => ({ ...p, page: nextPage })),
+        }}
+      />
 
       <InteractionForm isOpen={showForm} onClose={() => setShowForm(false)} editData={editData} onSaved={fetchData} />
     </div>

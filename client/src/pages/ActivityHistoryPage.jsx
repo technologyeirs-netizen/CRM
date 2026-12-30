@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { activityLogService } from "../services/activityLogService";
+import DataTable from "../components/common/DataTable";
 
 // ============================================
 // CONSTANTS
@@ -264,184 +265,148 @@ export default function ActivityHistoryPage() {
       </div>
 
       {/* TABLE */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-[#f1f3f5] text-gray-600 text-xs font-semibold uppercase border-b border-gray-200">
-              <th className="py-3 px-4">Date &amp; Time</th>
-              <th className="py-3 px-4">Username</th>
-              <th className="py-3 px-4">Type</th>
-              <th className="py-3 px-4">Number</th>
-              <th className="py-3 px-4">Party</th>
-              <th className="py-3 px-4">Action</th>
-              <th className="py-3 px-4">Details</th>
-            </tr>
-          </thead>
-
-          <tbody className="text-sm text-gray-700 divide-y divide-gray-100">
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-gray-500">
-                  Loading history...
-                </td>
-              </tr>
-            ) : logs.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-gray-400">
-                  No activity found
-                </td>
-              </tr>
-            ) : (
-              logs.map((log) => {
-                const ActionIcon = ACTION_ICONS[log.action] || FilePen;
-                const isExpanded = expandedId === log._id;
-                const hasChanges = (log.changes || []).length > 0;
-
-                return (
-                  <React.Fragment key={log._id}>
-                    <tr className="hover:bg-gray-50/60 transition-colors align-top">
-                      <td className="py-3.5 px-4 whitespace-nowrap text-gray-500">
-                        {formatDateTime(log.createdAt)}
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <div className="font-medium text-gray-800">
-                          {log.user?.name || "Unknown User"}
-                        </div>
-                        <div className="text-xs text-gray-400">
-                          {log.user?.email || "—"}
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ${
-                            TYPE_STYLES[log.documentType] ||
-                            "bg-gray-50 text-gray-600 border border-gray-200"
-                          }`}
-                        >
-                          {log.documentType}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 font-medium text-gray-800 whitespace-nowrap">
-                        {log.documentNumber || "—"}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-gray-600">
-                        {log.partyName || "—"}
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ${
-                            ACTION_STYLES[log.action] ||
-                            "bg-gray-50 text-gray-600 border border-gray-200"
-                          }`}
-                        >
-                          <ActionIcon size={12} />
-                          {log.action}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 max-w-md">
-                        <div className="flex items-start gap-2">
-                          <p className="text-gray-600 line-clamp-2">
-                            {log.details}
-                          </p>
-                          {hasChanges && (
-                            <button
-                              onClick={() =>
-                                setExpandedId(isExpanded ? null : log._id)
-                              }
-                              className="shrink-0 text-indigo-500 hover:text-indigo-700"
-                              title="View field-level changes"
-                            >
-                              {isExpanded ? (
-                                <ChevronUp size={16} />
-                              ) : (
-                                <ChevronDown size={16} />
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-
-                    {isExpanded && hasChanges && (
-                      <tr className="bg-slate-50/60">
-                        <td colSpan={7} className="px-4 pb-4">
-                          <table className="w-full text-xs border border-gray-200 rounded-lg overflow-hidden">
-                            <thead>
-                              <tr className="bg-white text-gray-500 uppercase">
-                                <th className="py-2 px-3 text-left">Field</th>
-                                <th className="py-2 px-3 text-left">
-                                  Old Value
-                                </th>
-                                <th className="py-2 px-3 text-left">
-                                  New Value
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100 bg-white">
-                              {log.changes.map((c, i) => (
-                                <tr key={`${log._id}-${i}`}>
-                                  <td className="py-2 px-3 font-medium text-gray-700">
-                                    {c.label}
-                                  </td>
-                                  <td className="py-2 px-3 text-rose-600">
-                                    {String(c.oldValue)}
-                                  </td>
-                                  <td className="py-2 px-3 text-emerald-600">
-                                    {String(c.newValue)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </td>
-                      </tr>
+      <DataTable
+        columns={[
+          {
+            key: "createdAt",
+            label: "Date & Time",
+            accessor: (log) => formatDateTime(log.createdAt),
+            render: (log) => (
+              <span className="whitespace-nowrap text-gray-500">
+                {formatDateTime(log.createdAt)}
+              </span>
+            ),
+          },
+          {
+            key: "user",
+            label: "Username",
+            accessor: (log) => log.user?.name || "Unknown User",
+            render: (log) => (
+              <div>
+                <div className="font-medium text-gray-800">
+                  {log.user?.name || "Unknown User"}
+                </div>
+                <div className="text-xs text-gray-400">
+                  {log.user?.email || "—"}
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: "documentType",
+            label: "Type",
+            accessor: (log) => log.documentType || "",
+            render: (log) => (
+              <span
+                className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ${
+                  TYPE_STYLES[log.documentType] ||
+                  "bg-gray-50 text-gray-600 border border-gray-200"
+                }`}
+              >
+                {log.documentType}
+              </span>
+            ),
+          },
+          {
+            key: "documentNumber",
+            label: "Number",
+            accessor: (log) => log.documentNumber || "—",
+            render: (log) => (
+              <span className="font-medium text-gray-800 whitespace-nowrap">
+                {log.documentNumber || "—"}
+              </span>
+            ),
+          },
+          {
+            key: "partyName",
+            label: "Party",
+            accessor: (log) => log.partyName || "—",
+          },
+          {
+            key: "action",
+            label: "Action",
+            accessor: (log) => log.action || "",
+            render: (log) => {
+              const ActionIcon = ACTION_ICONS[log.action] || FilePen;
+              return (
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ${
+                    ACTION_STYLES[log.action] ||
+                    "bg-gray-50 text-gray-600 border border-gray-200"
+                  }`}
+                >
+                  <ActionIcon size={12} />
+                  {log.action}
+                </span>
+              );
+            },
+          },
+          {
+            key: "details",
+            label: "Details",
+            accessor: (log) => log.details || "",
+            render: (log) => {
+              const isExpanded = expandedId === log._id;
+              const hasChanges = (log.changes || []).length > 0;
+              return (
+                <div className="max-w-md space-y-2">
+                  <div className="flex items-start gap-2">
+                    <p className="text-gray-600 line-clamp-2">{log.details}</p>
+                    {hasChanges && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedId(isExpanded ? null : log._id)
+                        }
+                        className="shrink-0 text-indigo-500 hover:text-indigo-700"
+                        title="View field-level changes"
+                      >
+                        {isExpanded ? (
+                          <ChevronUp size={16} />
+                        ) : (
+                          <ChevronDown size={16} />
+                        )}
+                      </button>
                     )}
-                  </React.Fragment>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-
-        {/* PAGINATION */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100">
-          <p className="text-sm text-gray-500">
-            Page {page} of {totalPages} · {total} record{total === 1 ? "" : "s"}
-          </p>
-
-          <div className="flex items-center gap-2">
-            <button
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-              className={`px-4 py-2 rounded-lg border text-sm ${
-                page === 1
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  : "bg-white hover:bg-gray-50"
-              }`}
-            >
-              Previous
-            </button>
-
-            <button
-              disabled={page === totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className={`px-4 py-2 rounded-lg border text-sm ${
-                page === totalPages
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  : "bg-white hover:bg-gray-50"
-              }`}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      </div>
+                  </div>
+                  {isExpanded && hasChanges && (
+                    <div className="border border-gray-200 rounded-lg bg-slate-50 p-2 space-y-1 text-xs">
+                      {log.changes.map((c, i) => (
+                        <div
+                          key={`${log._id}-${i}`}
+                          className="flex flex-wrap gap-2 justify-between border-b border-gray-100 pb-1 last:border-b-0 last:pb-0"
+                        >
+                          <span className="font-medium text-gray-700">
+                            {c.label}:
+                          </span>
+                          <span>
+                            <span className="text-rose-600 line-through mr-1.5">
+                              {String(c.oldValue)}
+                            </span>
+                            <span className="text-emerald-600 font-semibold">
+                              {String(c.newValue)}
+                            </span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            },
+          },
+        ]}
+        data={logs}
+        loading={loading}
+        emptyMessage="No activity found"
+        showGlobalSearch={false}
+        serverPagination={{
+          page,
+          totalPages,
+          total,
+          onPageChange: setPage,
+        }}
+      />
     </div>
   );
 }

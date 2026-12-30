@@ -3,6 +3,7 @@ import { FiSearch } from 'react-icons/fi';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
+import DataTable from '../components/common/DataTable';
 import { b2cServiceBookingService } from '../services/b2cServiceBookingService';
 
 const statusOptions = ['Pending', 'Confirmed', 'Completed', 'Cancelled'];
@@ -67,56 +68,65 @@ const B2CServiceBookingsPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading bookings..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Service</th>
-                  <th>Preferred Date</th>
-                  <th>Payment</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bookings.length ? bookings.map((b) => (
-                  <tr key={b._id}>
-                    <td>
-                      <div>{b.customerName}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{b.phoneNumber}</div>
-                    </td>
-                    <td>{b.serviceName} {b.servicePrice ? `— Rs ${Number(b.servicePrice).toLocaleString()}` : ''}</td>
-                    <td>{b.preferredDate ? format(new Date(b.preferredDate), 'dd MMM yyyy') : 'N/A'}</td>
-                    <td>{b.paymentStatus}</td>
-                    <td>
-                      <select
-                        className="form-control"
-                        style={{ maxWidth: 140 }}
-                        value={b.status}
-                        onChange={(e) => handleStatusChange(b, e.target.value)}
-                      >
-                        {statusOptions.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={5}>
-                      <div className="empty-state"><h3>No bookings found</h3></div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'customerName',
+              label: 'Customer',
+              accessor: (b) => `${b.customerName || ''} ${b.phoneNumber || ''}`.trim(),
+              render: (b) => (
+                <div>
+                  <div className="font-medium text-slate-900">{b.customerName}</div>
+                  <div className="text-xs text-slate-500">{b.phoneNumber}</div>
+                </div>
+              ),
+            },
+            {
+              key: 'serviceName',
+              label: 'Service',
+              accessor: (b) => b.serviceName || '',
+              render: (b) =>
+                `${b.serviceName}${b.servicePrice ? ` — Rs ${Number(b.servicePrice).toLocaleString('en-IN')}` : ''}`,
+            },
+            {
+              key: 'preferredDate',
+              label: 'Preferred Date',
+              accessor: (b) =>
+                b.preferredDate ? format(new Date(b.preferredDate), 'dd MMM yyyy') : 'N/A',
+            },
+            {
+              key: 'paymentStatus',
+              label: 'Payment',
+              accessor: (b) => b.paymentStatus || '',
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              accessor: (b) => b.status || '',
+              render: (b) => (
+                <select
+                  className="form-control"
+                  style={{ maxWidth: 140 }}
+                  value={b.status}
+                  onChange={(e) => handleStatusChange(b, e.target.value)}
+                >
+                  {statusOptions.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              ),
+            },
+          ]}
+          data={bookings}
+          emptyMessage="No bookings found"
+          showGlobalSearch={false}
+        />
+      )}
     </div>
   );
 };

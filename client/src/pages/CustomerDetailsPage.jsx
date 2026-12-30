@@ -4,6 +4,7 @@ import { FiEye, FiFileText, FiSearch, FiShoppingBag, FiUsers } from 'react-icons
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import StatusBadge from '../components/common/StatusBadge';
+import DataTable from '../components/common/DataTable';
 import { clientService } from '../services/clientService';
 
 const getAddress = (address = {}) => {
@@ -111,60 +112,100 @@ const CustomerDetailsPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading customer details..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Contact</th>
-                  <th>Company</th>
-                  <th>Address</th>
-                  <th>Status</th>
-                  <th>Source</th>
-                  <th>Total Purchase</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clients.length ? clients.map((client) => (
-                  <tr key={client._id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{client.firstName} {client.lastName}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{client.tags?.join(', ') || 'No tags'}</div>
-                    </td>
-                    <td>
-                      <div>{client.phone}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{client.email}</div>
-                    </td>
-                    <td>{client.company || 'N/A'}</td>
-                    <td style={{ minWidth: 260 }}>{getAddress(client.address)}</td>
-                    <td><StatusBadge value={client.status} /></td>
-                    <td style={{ textTransform: 'capitalize' }}>{client.source?.replace('_', ' ') || 'other'}</td>
-                    <td style={{ fontWeight: 600 }}>Rs {Number(client.totalPurchaseValue || 0).toLocaleString()}</td>
-                    <td>
-                      <Link className="btn btn-secondary btn-icon btn-sm" to={`/clients/${client._id}`} title="View details">
-                        <FiEye size={14} />
-                      </Link>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={8}>
-                      <div className="empty-state">
-                        <h3>No customer records found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'customer',
+              label: 'Customer',
+              accessor: (c) => `${c.firstName || ''} ${c.lastName || ''} ${(c.tags || []).join(' ')}`.trim(),
+              render: (client) => (
+                <div>
+                  <div className="font-semibold text-slate-900">
+                    {client.firstName} {client.lastName}
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    {client.tags?.join(', ') || 'No tags'}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'contact',
+              label: 'Contact',
+              accessor: (c) => `${c.phone || ''} ${c.email || ''}`.trim(),
+              render: (client) => (
+                <div>
+                  <div>{client.phone}</div>
+                  <div className="text-xs text-slate-500">{client.email}</div>
+                </div>
+              ),
+            },
+            {
+              key: 'company',
+              label: 'Company',
+              accessor: (c) => c.company || 'N/A',
+            },
+            {
+              key: 'address',
+              label: 'Address',
+              accessor: (c) => getAddress(c.address),
+              render: (client) => (
+                <div className="min-w-[220px]">{getAddress(client.address)}</div>
+              ),
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              accessor: (c) => c.status || '',
+              render: (client) => <StatusBadge value={client.status} />,
+            },
+            {
+              key: 'source',
+              label: 'Source',
+              accessor: (c) => (c.source?.replace('_', ' ') || 'other'),
+              render: (client) => (
+                <span className="capitalize">
+                  {client.source?.replace('_', ' ') || 'other'}
+                </span>
+              ),
+            },
+            {
+              key: 'totalPurchaseValue',
+              label: 'Total Purchase',
+              accessor: (c) => Number(c.totalPurchaseValue || 0),
+              render: (c) => (
+                <span className="font-semibold tabular-nums">
+                  Rs {Number(c.totalPurchaseValue || 0).toLocaleString('en-IN')}
+                </span>
+              ),
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (client) => (
+                <Link
+                  className="btn btn-secondary btn-icon btn-sm"
+                  to={`/clients/${client._id}`}
+                  title="View details"
+                >
+                  <FiEye size={14} />
+                </Link>
+              ),
+            },
+          ]}
+          data={clients}
+          emptyMessage="No customer records found"
+          showGlobalSearch={false}
+        />
+      )}
     </div>
   );
 };

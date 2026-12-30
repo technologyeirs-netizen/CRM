@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { websiteSyncService } from '../services/websiteSyncService';
 
 const initialForm = {
@@ -142,57 +143,79 @@ const WebsiteUsersPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading website users..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Phone</th>
-                  <th>Address</th>
-                  <th>Role</th>
-                  <th>Joined</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.length ? users.map((user) => (
-                  <tr key={user._id}>
-                    <td style={{ fontWeight: 600 }}>{user.name}</td>
-                    <td>{user.email || 'N/A'}</td>
-                    <td>{user.phoneNumber || 'N/A'}</td>
-                    <td>{[user.address, user.city, user.state, user.pincode].filter(Boolean).join(', ') || 'N/A'}</td>
-                    <td>{user.isAdmin ? 'Admin' : 'Customer'}</td>
-                    <td>{user.createdAt ? format(new Date(user.createdAt), 'dd MMM yyyy, hh:mm a') : 'N/A'}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(user)} title="Edit">
-                          <FiEdit2 size={14} />
-                        </button>
-                        <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(user._id, user.name)} title="Delete">
-                          <FiTrash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={7}>
-                      <div className="empty-state">
-                        <h3>No website users found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'name',
+              label: 'Name',
+              accessor: (u) => u.name || '',
+              render: (u) => <span className="font-semibold">{u.name}</span>,
+            },
+            {
+              key: 'email',
+              label: 'Email',
+              accessor: (u) => u.email || 'N/A',
+            },
+            {
+              key: 'phoneNumber',
+              label: 'Phone',
+              accessor: (u) => u.phoneNumber || 'N/A',
+            },
+            {
+              key: 'address',
+              label: 'Address',
+              accessor: (u) =>
+                [u.address, u.city, u.state, u.pincode].filter(Boolean).join(', ') || 'N/A',
+            },
+            {
+              key: 'role',
+              label: 'Role',
+              accessor: (u) => (u.isAdmin ? 'Admin' : 'Customer'),
+            },
+            {
+              key: 'createdAt',
+              label: 'Joined',
+              accessor: (u) =>
+                u.createdAt ? format(new Date(u.createdAt), 'dd MMM yyyy, hh:mm a') : 'N/A',
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (user) => (
+                <div className="inline-flex gap-1.5">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => openEdit(user)}
+                    title="Edit"
+                  >
+                    <FiEdit2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-icon btn-sm"
+                    onClick={() => handleDelete(user._id, user.name)}
+                    title="Delete"
+                  >
+                    <FiTrash2 size={14} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+          data={users}
+          emptyMessage="No website users found"
+          showGlobalSearch={false}
+        />
+      )}
 
       <Modal
         isOpen={showForm}

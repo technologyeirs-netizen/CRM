@@ -3,6 +3,7 @@ import { FiPlus, FiShield, FiTrash2, FiEdit2 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { roleService } from '../services/roleService';
 import { ROLE_LABELS, TEAM_ROLES } from '../config/roles';
 import { ACTIONS, ACTION_LABELS } from '../config/modules';
@@ -146,62 +147,65 @@ const RolesPermissionsPage = () => {
         </button>
       </div>
 
-      <div className="card">
-        <div className="card-header">
-          <h3>All Roles</h3>
-        </div>
-        <div className="table-responsive">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Role</th>
-                <th>Team</th>
-                <th>Data Scope</th>
-                <th>Full Revenue</th>
-                <th>Can Hire Sub-users</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {roles.length === 0 ? (
-                <tr>
-                  <td colSpan={6}>
-                    <div className="empty-state">
-                      <h3>No roles yet</h3>
-                      <p>Create your first role, e.g. "Sales Manager" or "Telecaller".</p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                roles.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <strong>{r.name}</strong>
-                      {r.description ? (
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{r.description}</div>
-                      ) : null}
-                    </td>
-                    <td>{r.teamLabel || ROLE_LABELS[r.team] || r.team}</td>
-                    <td style={{ textTransform: 'capitalize' }}>{r.dataScope}</td>
-                    <td>{r.canViewFullRevenue ? 'Yes' : 'No'}</td>
-                    <td>{r.canManageTeamUsers ? 'Yes' : 'No'}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button className="btn btn-secondary btn-sm" onClick={() => openEdit(r)}>
-                          <FiEdit2 size={14} /> Edit
-                        </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleDelete(r)}>
-                          <FiTrash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <DataTable
+        columns={[
+          {
+            key: 'name',
+            label: 'Role',
+            accessor: (r) => r.name || '',
+            render: (r) => (
+              <div>
+                <strong>{r.name}</strong>
+                {r.description ? (
+                  <div className="text-xs text-slate-500">{r.description}</div>
+                ) : null}
+              </div>
+            ),
+          },
+          {
+            key: 'team',
+            label: 'Team',
+            accessor: (r) => r.teamLabel || ROLE_LABELS[r.team] || r.team || '',
+          },
+          {
+            key: 'dataScope',
+            label: 'Data Scope',
+            accessor: (r) => r.dataScope || '',
+            render: (r) => <span className="capitalize">{r.dataScope}</span>,
+          },
+          {
+            key: 'canViewFullRevenue',
+            label: 'Full Revenue',
+            accessor: (r) => (r.canViewFullRevenue ? 'Yes' : 'No'),
+          },
+          {
+            key: 'canManageTeamUsers',
+            label: 'Can Hire Sub-users',
+            accessor: (r) => (r.canManageTeamUsers ? 'Yes' : 'No'),
+          },
+          {
+            key: 'actions',
+            label: 'Actions',
+            filterable: false,
+            sortable: false,
+            align: 'right',
+            render: (r) => (
+              <div className="inline-flex gap-1.5">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(r)}>
+                  <FiEdit2 size={14} /> Edit
+                </button>
+                <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(r)}>
+                  <FiTrash2 size={14} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        data={roles}
+        emptyMessage='No roles yet — create your first role, e.g. "Sales Manager" or "Telecaller".'
+        searchPlaceholder="Search roles, teams, scope..."
+        rowKey={(r, idx) => r.id || r._id || idx}
+      />
 
       <Modal
         isOpen={showForm}

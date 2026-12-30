@@ -1,6 +1,10 @@
 import { Trash2, RotateCcw } from "lucide-react";
 import { useRef } from "react";
 import EditableNumberInput from "../common/EditableNumberInput";
+import {
+  MEASURING_UNITS,
+  computeLineItemMetrics,
+} from "../../hooks/useInvoiceCalculations";
 
 export default function InvoiceItemsTable({
   invoiceItems,
@@ -10,6 +14,7 @@ export default function InvoiceItemsTable({
   totalTax,
   subtotal,
   setShowItemModal,
+  pricingMode = "without_tax",
 }) {
   // Har item ki starting price / discount / tax yaad rakhte hain
   // taaki "Reset" se wapas original values aa sakein.
@@ -41,10 +46,15 @@ export default function InvoiceItemsTable({
     let qty = Number(value);
     if (!qty || qty < 1) qty = 1;
 
+    const isService = item.itemType === "service";
     const stock = Number(item.availableStock || 0);
-    if (stock > 0 && qty > stock) qty = stock;
+    if (!isService && stock > 0 && qty > stock) qty = stock;
 
     updateItem(idx, { qty });
+  };
+
+  const handleUnitChange = (idx, measuringUnit) => {
+    updateItem(idx, { measuringUnit });
   };
 
   const handlePriceChange = (idx, value) => {
@@ -80,9 +90,10 @@ export default function InvoiceItemsTable({
     const itemDiscountPct = item.discountOnSalesPrice || 0;
     const globalDiscountPct = globalDiscount || 0;
     const taxPct = item.tax || item.gstTaxRate || 0;
+    const mode = item.pricingMode || pricingMode || "without_tax";
 
     const discountFactor = 1 - (itemDiscountPct + globalDiscountPct) / 100;
-    const taxFactor = 1 + taxPct / 100;
+    const taxFactor = mode === "with_tax" ? 1 : 1 + taxPct / 100;
     const combinedFactor = qty * discountFactor * taxFactor;
 
     let newPrice = item.salesPrice || 0;
@@ -93,7 +104,6 @@ export default function InvoiceItemsTable({
 
     if (newPrice < 0) newPrice = 0;
 
-    // 4 decimal tak rakhte hain taaki amount exactly wahi aaye jo type kiya
     updateItem(idx, { salesPrice: Number(newPrice.toFixed(4)) });
   };
 
@@ -119,40 +129,25 @@ export default function InvoiceItemsTable({
                     {/* ITEMS LIST */}
                     {invoiceItems.length > 0 ? (
                       invoiceItems.map((item, idx) => {
-                        // PRICE
                         const itemPrice = item.salesPrice || 0;
                         const itemQty = item.qty || 1;
-    
-                        // GROSS
-                        const grossAmount = itemPrice * itemQty;
-    
-                        // DISCOUNT
-                       const itemDiscountAmount =
-      (grossAmount * (item.discountOnSalesPrice || 0)) / 100;
-    
-    const globalDiscountAmount =
-      (grossAmount * (globalDiscount || 0)) / 100;
-    
-    const calculatedDiscountAmount =
-      itemDiscountAmount + globalDiscountAmount;
-    
-                        // TAXABLE
-                        const itemTaxableAmount =
-                          grossAmount - calculatedDiscountAmount;
-    
-                        // TAX
-                        const calculatedTaxAmount =
-                          (itemTaxableAmount * (item.tax || item.gstTaxRate || 0)) /
-                          100;
-    
-                        // FINAL
-                        const finalAmount = itemTaxableAmount + calculatedTaxAmount;
+                        const isService = item.itemType === "service";
+
+                        const {
+                          discountAmount: calculatedDiscountAmount,
+                          taxAmount: calculatedTaxAmount,
+                          finalAmount,
+                        } = computeLineItemMetrics(item, globalDiscount, pricingMode);
 
                         const stock = Number(item.availableStock || 0);
-    
+                        const currentUnit =
+                          item.measuringUnit === "#133"
+                            ? "PCS"
+                            : item.measuringUnit || (isService ? "Service" : "PCS");
+
                         return (
                           <tr
-                            key={item._id}
+                            key={`${item._id}-${idx}`}
                             className="border-b border-gray-100 align-top hover:bg-indigo-50/30 text-gray-700 transition-colors"
                           >
                             {/* Serial Number */}
@@ -162,54 +157,69 @@ export default function InvoiceItemsTable({
     
                             {/* Item Name + Item Code Container */}
                             <td className="p-3 pt-4 break-words">
-                              <div className="font-medium text-gray-900 mb-1.5">
-                                {item.name}
+                              <div className="font-medium text-gray-900 mb-1 flex items-center gap-1.5 flex-wrap">
+                                <span>{item.name}</span>
+                                {isService && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    Service
+                                  </span>
+                                )}
                               </div>
     
-                              {item.itemCode && (
-                                <div className="bg-[#e9ecef] text-gray-600 text-xs px-2 py-1.5 rounded-md inline-block max-w-full font-normal border border-gray-100 truncate">
-                                  {item.itemCode}
+                              {(item.itemCode || item.serialNumber) && (
+                                <div className="bg-[#e9ecef] text-gray-600 text-xs px-2 py-1 rounded-md inline-block max-w-full font-normal border border-gray-100">
+                                  {item.itemCode ? `${item.itemCode}` : ""}
+                                  {item.itemCode && item.serialNumber ? " • " : ""}
+                                  {item.serialNumber ? `S/N: ${item.serialNumber}` : ""}
                                 </div>
                               )}
 
-                              {stock > 0 && (
+                              {!isService && stock > 0 && (
                                 <div className="text-[11px] text-gray-400 mt-1">
                                   In stock: {stock}
                                 </div>
                               )}
                             </td>
     
-                            {/* HSN Code from API */}
+                            {/* HSN / SAC Code */}
                             <td className="p-3 pt-4 text-gray-600 font-normal break-all">
                               {item.hsnCode || item.hsn || "—"}
                             </td>
     
-                            {/* Qty - editable */}
+                            {/* Qty & Unit - editable */}
                             <td className="p-3 pt-4 border-l border-gray-100">
-                              <div className="flex items-center gap-1.5 flex-wrap">
+                              <div className="flex flex-col gap-1.5">
                                 <input
                                   type="number"
                                   min={1}
-                                  max={stock > 0 ? stock : undefined}
+                                  max={!isService && stock > 0 ? stock : undefined}
                                   value={itemQty}
                                   onChange={(e) =>
                                     handleQtyChange(idx, item, e.target.value)
                                   }
-                                  className="border border-gray-200 bg-gray-50 text-gray-700 font-medium px-2 py-1 rounded text-center w-16 outline-none focus:ring-2 focus:ring-indigo-200"
+                                  className="border border-gray-200 bg-gray-50 text-gray-700 font-medium px-2 py-1 rounded text-center w-20 outline-none focus:ring-2 focus:ring-indigo-200"
                                 />
-    
-                                <span className="text-xs text-gray-500 font-medium truncate">
-                                  {item.measuringUnit === "#133"
-                                    ? "PCS"
-                                    : item.measuringUnit || "PCS"}
-                                </span>
+
+                                <select
+                                  value={currentUnit}
+                                  onChange={(e) => handleUnitChange(idx, e.target.value)}
+                                  className="border border-gray-200 bg-white text-gray-600 text-xs px-1.5 py-1 rounded w-24 outline-none focus:ring-2 focus:ring-indigo-200"
+                                >
+                                  {!MEASURING_UNITS.includes(currentUnit) && (
+                                    <option value={currentUnit}>{currentUnit}</option>
+                                  )}
+                                  {MEASURING_UNITS.map((u) => (
+                                    <option key={u} value={u}>
+                                      {u}
+                                    </option>
+                                  ))}
+                                </select>
                               </div>
                             </td>
     
                             {/* Price/Item - editable */}
                             <td className="p-3 pt-4">
                               <EditableNumberInput
-                                integer
                                 value={itemPrice}
                                 onValueChange={(v) => handlePriceChange(idx, v)}
                                 className="bg-gradient-to-r from-gray-50 to-gray-100 text-gray-700 font-medium px-2.5 py-1 rounded w-full max-w-[110px] text-right border border-gray-200 outline-none focus:ring-2 focus:ring-indigo-200"

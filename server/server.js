@@ -149,6 +149,8 @@ app.use('/api/fsm', require('./routes/fsmRoutes'));
 app.use('/api/fsm/jobs', require('./routes/fsmJobRoutes'));
 app.use('/api/fsm/leaves', require('./routes/fsmLeaveRoutes'));
 app.use('/api/fsm-admin', require('./routes/fsmAdminRoutes'));
+app.use('/api/hr', require('./routes/hrRoutes'));
+app.use('/api/analytics', require('./routes/analyticsRoutes'));
 
 
 app.get("/", (req, res) => {

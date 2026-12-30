@@ -6,6 +6,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { quotationService } from '../services/quotationService';
 import Spinner from '../components/common/Spinner';
+import DataTable from '../components/common/DataTable';
 
 const COMPANY = {
   name: 'EIRS TECHNOLOGY',
@@ -334,100 +335,96 @@ const SavedQuotationsPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Quote No.</th>
-                <th>Customer</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Expiry</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {quotations.length === 0 ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: 20 }}>
-                    No quotations found
-                  </td>
-                </tr>
-              ) : (
-                quotations.map((quotation) => (
-                  <tr key={quotation._id}>
-                    <td>
-                      <strong>{quotation.quoteNumber}</strong>
-                    </td>
-                    <td>{quotation.clientName}</td>
-                    <td>Rs {formatRupees(quotation.total)}</td>
-                    <td>
-                      <select
-                        value={quotation.status}
-                        onChange={(e) => handleStatusChange(quotation._id, e.target.value)}
-                        className="form-control"
-                        style={{ padding: '4px 8px', fontSize: '12px' }}
-                      >
-                        <option value="draft">Draft</option>
-                        <option value="sent">Sent</option>
-                        <option value="accepted">Accepted</option>
-                        <option value="rejected">Rejected</option>
-                        <option value="expired">Expired</option>
-                      </select>
-                    </td>
-                    <td>{format(new Date(quotation.createdAt), 'dd MMM yyyy')}</td>
-                    <td>{format(new Date(quotation.expiryDate), 'dd MMM yyyy')}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button
-                          className="btn btn-secondary btn-icon btn-sm"
-                          onClick={() => handleDownload(quotation)}
-                          title="Download PDF"
-                        >
-                          <FiDownload size={14} />
-                        </button>
-                        <button
-                          className="btn btn-danger btn-icon btn-sm"
-                          onClick={() => handleDelete(quotation._id)}
-                          title="Delete"
-                        >
-                          <FiTrash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {quotations.length > 0 && (
-          <div className="card-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              Page {page} of {totalPages} ({quotations.length} quotations)
-            </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => setPage(Math.max(1, page - 1))}
-                disabled={page === 1}
+      <DataTable
+        columns={[
+          {
+            key: 'quoteNumber',
+            label: 'Quote No.',
+            accessor: (q) => q.quoteNumber || '',
+            render: (q) => <strong>{q.quoteNumber}</strong>,
+          },
+          {
+            key: 'clientName',
+            label: 'Customer',
+            accessor: (q) => q.clientName || '',
+          },
+          {
+            key: 'total',
+            label: 'Amount',
+            accessor: (q) => Number(q.total || 0),
+            render: (q) => (
+              <span className="font-semibold tabular-nums">
+                Rs {formatRupees(q.total)}
+              </span>
+            ),
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            accessor: (q) => q.status || 'draft',
+            render: (quotation) => (
+              <select
+                value={quotation.status}
+                onChange={(e) => handleStatusChange(quotation._id, e.target.value)}
+                className="form-control"
+                style={{ padding: '4px 8px', fontSize: '12px', minWidth: 110 }}
               >
-                Previous
-              </button>
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => setPage(Math.min(totalPages, page + 1))}
-                disabled={page === totalPages}
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+                <option value="draft">Draft</option>
+                <option value="sent">Sent</option>
+                <option value="accepted">Accepted</option>
+                <option value="rejected">Rejected</option>
+                <option value="expired">Expired</option>
+              </select>
+            ),
+          },
+          {
+            key: 'createdAt',
+            label: 'Created',
+            accessor: (q) => format(new Date(q.createdAt), 'dd MMM yyyy'),
+          },
+          {
+            key: 'expiryDate',
+            label: 'Expiry',
+            accessor: (q) => format(new Date(q.expiryDate), 'dd MMM yyyy'),
+          },
+          {
+            key: 'actions',
+            label: 'Actions',
+            filterable: false,
+            sortable: false,
+            align: 'right',
+            render: (quotation) => (
+              <div className="inline-flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-sm"
+                  onClick={() => handleDownload(quotation)}
+                  title="Download PDF"
+                >
+                  <FiDownload size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-icon btn-sm"
+                  onClick={() => handleDelete(quotation._id)}
+                  title="Delete"
+                >
+                  <FiTrash2 size={14} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        data={quotations}
+        emptyMessage="No quotations found"
+        searchPlaceholder="Search quote number, customer, status..."
+        serverPagination={{
+          page,
+          totalPages,
+          total: quotations.length,
+          onPageChange: setPage,
+        }}
+      />
     </div>
   );
 };

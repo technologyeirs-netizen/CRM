@@ -74,11 +74,11 @@ export default function ViewConvertedQuotationPage() {
 
           <div>
             <h1 className="text-3xl font-bold text-slate-800">
-              Converted Quotation Details
+              Quotation Details
             </h1>
 
             <p className="text-slate-500 text-sm mt-1">
-              Converted from Invoice {quotation.salesInvoiceNumber}
+              Reference Invoice: {quotation.salesInvoiceNumber}
             </p>
           </div>
         </div>
@@ -103,7 +103,7 @@ export default function ViewConvertedQuotationPage() {
       </div>
 
       <div className="flex justify-center">
-        <InvoiceTemplate invoice={templateData} />
+        <InvoiceTemplate invoice={templateData} documentType="quotation" />
       </div>
     </div>
   );

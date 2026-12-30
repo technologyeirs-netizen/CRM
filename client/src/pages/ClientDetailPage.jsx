@@ -6,6 +6,7 @@ import { clientService } from '../services/clientService';
 import { interactionService } from '../services/interactionService';
 import Spinner from '../components/common/Spinner';
 import StatusBadge from '../components/common/StatusBadge';
+import DataTable from '../components/common/DataTable';
 import ClientForm from '../components/clients/ClientForm';
 import InteractionForm from '../components/interactions/InteractionForm';
 import FollowUpForm from '../components/followups/FollowUpForm';
@@ -153,35 +154,53 @@ const ClientDetailPage = () => {
         {/* Right: Purchase History + Interactions */}
         <div>
           {/* Purchase History */}
-          <div className="card" style={{ marginBottom: 20 }}>
-            <div className="card-header">
-              <h3>Purchase History</h3>
-              <span className="badge badge-primary">{client.purchaseHistory?.length || 0}</span>
-            </div>
-            {client.purchaseHistory?.length ? (
-              <div className="table-wrapper">
-                <table>
-                  <thead>
-                    <tr><th>Product</th><th>Amount</th><th>Date</th><th>Status</th></tr>
-                  </thead>
-                  <tbody>
-                    {client.purchaseHistory.map((p, i) => (
-                      <tr key={i}>
-                        <td>
-                          <div style={{ fontWeight: 500 }}>{p.product}</div>
-                          {p.invoiceNumber && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>#{p.invoiceNumber}</div>}
-                        </td>
-                        <td style={{ fontWeight: 600 }}>₹{p.amount?.toLocaleString()}</td>
-                        <td style={{ fontSize: 12 }}>{format(new Date(p.date), 'dd MMM yyyy')}</td>
-                        <td><StatusBadge value={p.status} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="empty-state"><p>No purchase history</p></div>
-            )}
+          <div style={{ marginBottom: 20 }}>
+            <DataTable
+              columns={[
+                {
+                  key: 'product',
+                  label: 'Product',
+                  accessor: (p) => `${p.product || ''} ${p.invoiceNumber || ''}`.trim(),
+                  render: (p) => (
+                    <div>
+                      <div className="font-medium text-slate-900">{p.product}</div>
+                      {p.invoiceNumber && (
+                        <div className="text-xs text-slate-500">#{p.invoiceNumber}</div>
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'amount',
+                  label: 'Amount',
+                  accessor: (p) => Number(p.amount || 0),
+                  render: (p) => (
+                    <span className="font-semibold tabular-nums">
+                      ₹{Number(p.amount || 0).toLocaleString('en-IN')}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'date',
+                  label: 'Date',
+                  accessor: (p) => (p.date ? format(new Date(p.date), 'dd MMM yyyy') : '—'),
+                },
+                {
+                  key: 'status',
+                  label: 'Status',
+                  accessor: (p) => p.status || '',
+                  render: (p) => <StatusBadge value={p.status} />,
+                },
+              ]}
+              data={client.purchaseHistory || []}
+              emptyMessage="No purchase history"
+              searchPlaceholder="Filter client purchases..."
+              toolbarExtra={
+                <span className="badge badge-primary">
+                  Purchase History ({client.purchaseHistory?.length || 0})
+                </span>
+              }
+            />
           </div>
 
           {/* Interaction Log */}

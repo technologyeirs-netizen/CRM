@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 
 import Spinner from "../../components/common/Spinner";
 import Modal from "../../components/common/Modal";
+import DataTable from "../../components/common/DataTable";
 
 import { categoryService } from "../../services/categoryService";
 import { subCategoryService } from "../../services/subCategoryService";
@@ -340,116 +341,61 @@ setCategories(
         </div>
       </div>
 
-      {/* TABLE */}
-      <div className="card">
-        <div className="card-header">
-          <h3>Sub Categories</h3>
-
+      <DataTable
+        columns={[
+          {
+            key: "name",
+            label: "Sub Category",
+            accessor: (item) => item.name || "",
+            render: (item) => <strong>{item.name}</strong>,
+          },
+          {
+            key: "category",
+            label: "Category",
+            accessor: (item) => item.category?.name || "N/A",
+          },
+          {
+            key: "description",
+            label: "Description",
+            accessor: (item) => item.description || "N/A",
+          },
+          {
+            key: "actions",
+            label: "Actions",
+            filterable: false,
+            sortable: false,
+            align: "right",
+            render: (item) => (
+              <div className="inline-flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-sm"
+                  onClick={() => openEditForm(item)}
+                  title="Edit Sub Category"
+                >
+                  <FiEdit2 size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-icon btn-sm"
+                  onClick={() => deleteSubCategory(item._id)}
+                  title="Delete Sub Category"
+                >
+                  <FiTrash2 size={14} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        data={filteredSubCategories}
+        emptyMessage="No sub categories found."
+        showGlobalSearch={false}
+        toolbarExtra={
           <span className="badge badge-info">
-            {
-              filteredSubCategories.length
-            }{" "}
-            / {subCategories.length}
+            {filteredSubCategories.length} / {subCategories.length}
           </span>
-        </div>
-
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>
-                  Sub Category
-                </th>
-                <th>Category</th>
-                <th>
-                  Description
-                </th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredSubCategories.length ===
-              0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    style={{
-                      textAlign:
-                        "center",
-                      color:
-                        "#64748b",
-                    }}
-                  >
-                    No sub categories
-                    found.
-                  </td>
-                </tr>
-              ) : (
-                filteredSubCategories.map(
-                  (item) => (
-                    <tr
-                      key={item._id}
-                    >
-                      <td>
-                        <strong>
-                          {
-                            item.name
-                          }
-                        </strong>
-                      </td>
-
-                      <td>
-                        {item
-                          .category
-                          ?.name ||
-                          "N/A"}
-                      </td>
-
-                      <td>
-                        {item.description ||
-                          "N/A"}
-                      </td>
-
-                      <td>
-                        <div
-                          style={{
-                            display:
-                              "flex",
-                            gap: 8,
-                          }}
-                        >
-                          <button
-                            className="btn btn-secondary btn-icon btn-sm"
-                            onClick={() =>
-                              openEditForm(
-                                item
-                              )
-                            }
-                          >
-                            <FiEdit2 size={14} />
-                          </button>
-
-                          <button
-                            className="btn btn-danger btn-icon btn-sm"
-                            onClick={() =>
-                              deleteSubCategory(
-                                item._id
-                              )
-                            }
-                          >
-                            <FiTrash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                )
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        }
+      />
 
       {/* MODAL */}
       <Modal

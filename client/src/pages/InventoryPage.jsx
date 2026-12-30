@@ -3,6 +3,7 @@ import { FiEdit2, FiLayers, FiPlus, FiSave, FiTrash2 } from "react-icons/fi";
 import toast from "react-hot-toast";
 import Spinner from "../components/common/Spinner";
 import Modal from "../components/common/Modal";
+import DataTable from "../components/common/DataTable";
 import { itemService } from "../services/itemService";
 import { godownService } from "../services/godownService";
 import { categoryService } from "../services/categoryService";
@@ -722,10 +723,101 @@ const InventoryPage = () => {
       </div>
 
       {activeTab === "items" && (
-        <div className="card" style={{ marginBottom: 20 }}>
-          <div className="card-header">
-            <h3>Items</h3>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <DataTable
+          columns={[
+            {
+              key: "name",
+              label: "Name",
+              accessor: (item) => item.name || "",
+              render: (item) => <strong>{item.name}</strong>,
+            },
+            {
+              key: "itemType",
+              label: "Type",
+              accessor: (item) => item.itemType || "",
+              render: (item) => <span className="capitalize">{item.itemType}</span>,
+            },
+            {
+              key: "category",
+              label: "Category",
+              accessor: (item) => item.category || "N/A",
+            },
+            {
+              key: "salesPrice",
+              label: "Sales Price",
+              accessor: (item) => clampNonNegative(item.salesPrice),
+              render: (item) => (
+                <span>
+                  Rs {clampNonNegative(item.salesPrice).toLocaleString("en-IN")}
+                </span>
+              ),
+            },
+            {
+              key: "openingStock",
+              label: "Stock",
+              accessor: (item) => clampNonNegative(item.openingStock),
+              render: (item) => (
+                <span>
+                  {clampNonNegative(item.openingStock).toLocaleString("en-IN")}
+                </span>
+              ),
+            },
+            {
+              key: "godown",
+              label: "Godown",
+              accessor: (item) => item.godown?.name || "N/A",
+            },
+            {
+              key: "actions",
+              label: "Actions",
+              filterable: false,
+              sortable: false,
+              render: (item) => (
+                <div className="inline-flex gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => openEditItemForm(item)}
+                  >
+                    <FiEdit2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-icon btn-sm"
+                    onClick={() => deleteItem(item._id)}
+                  >
+                    <FiTrash2 size={14} />
+                  </button>
+                </div>
+              ),
+            },
+            {
+              key: "website",
+              label: "Website",
+              accessor: (item) => (item.isLive ? "Live" : "Offline"),
+              render: (item) =>
+                item.isLive ? (
+                  <span className="badge bg-success">Live</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => handleLiveProduct(item._id)}
+                  >
+                    Go Live
+                  </button>
+                ),
+            },
+          ]}
+          data={filteredItems}
+          emptyMessage={
+            items.length === 0
+              ? "No items created yet."
+              : "No items match the current filters."
+          }
+          showGlobalSearch={false}
+          toolbarExtra={
+            <div className="flex gap-2 items-center">
               <span className="badge badge-primary">
                 {filteredItems.length} / {items.length}
               </span>
@@ -733,157 +825,78 @@ const InventoryPage = () => {
                 {filteredCategories.length} Categories
               </span>
             </div>
-          </div>
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Type</th>
-                  <th>Category</th>
-                  <th>Sales Price</th>
-                  <th>Stock</th>
-                  <th>Godown</th>
-                  <th>Actions</th>
-                  <th>Website</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={8}
-                      style={{ textAlign: "center", color: "#64748b" }}
-                    >
-                      {items.length === 0
-                        ? "No items created yet."
-                        : "No items match the current filters."}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredItems.map((item) => (
-                    <tr key={item._id}>
-                      <td>
-                        <strong>{item.name}</strong>
-                      </td>
-                      <td style={{ textTransform: "capitalize" }}>
-                        {item.itemType}
-                      </td>
-                      <td>{item.category || "N/A"}</td>
-                      <td>
-                        Rs{" "}
-                        {clampNonNegative(item.salesPrice).toLocaleString(
-                          "en-IN",
-                        )}
-                      </td>
-                      <td>
-                        {clampNonNegative(item.openingStock).toLocaleString(
-                          "en-IN",
-                        )}
-                      </td>
-                      <td>{item.godown?.name || "N/A"}</td>
-                      <td>
-                        <div style={{ display: "flex", gap: 8 }}>
-                          <button
-                            className="btn btn-secondary btn-icon btn-sm"
-                            onClick={() => openEditItemForm(item)}
-                          >
-                            <FiEdit2 size={14} />
-                          </button>
-                          <button
-                            className="btn btn-danger btn-icon btn-sm"
-                            onClick={() => deleteItem(item._id)}
-                          >
-                            <FiTrash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                      <td>
-                        {item.isLive ? (
-                          <span className="badge bg-success">Live</span>
-                        ) : (
-                          <button
-                            className="btn btn-primary btn-sm"
-                            onClick={() => handleLiveProduct(item._id)}
-                          >
-                            Go Live
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+          }
+        />
       )}
 
       {activeTab === "godowns" && (
-        <div className="card">
-          <div className="card-header">
-            <h3>Godowns</h3>
+        <DataTable
+          columns={[
+            {
+              key: "name",
+              label: "Name",
+              accessor: (g) => g.name || "",
+              render: (g) => <strong>{g.name}</strong>,
+            },
+            {
+              key: "streetAddress",
+              label: "Street Address",
+              accessor: (g) => g.streetAddress || "N/A",
+            },
+            {
+              key: "city",
+              label: "City",
+              accessor: (g) => g.city || "N/A",
+            },
+            {
+              key: "state",
+              label: "State",
+              accessor: (g) => g.state || "N/A",
+            },
+            {
+              key: "pincode",
+              label: "Pincode",
+              accessor: (g) => g.pincode || "N/A",
+            },
+            {
+              key: "actions",
+              label: "Actions",
+              filterable: false,
+              sortable: false,
+              align: "right",
+              render: (godown) => (
+                <div className="inline-flex gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => openEditGodownForm(godown)}
+                  >
+                    <FiEdit2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-icon btn-sm"
+                    onClick={() => deleteGodown(godown._id)}
+                  >
+                    <FiTrash2 size={14} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+          data={filteredGodowns}
+          emptyMessage={
+            godowns.length === 0
+              ? "No godowns created yet."
+              : "No godowns match the current filters."
+          }
+          showGlobalSearch={false}
+          toolbarExtra={
             <span className="badge badge-info">
               {filteredGodowns.length} / {godowns.length}
             </span>
-          </div>
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Street Address</th>
-                  <th>City</th>
-                  <th>State</th>
-                  <th>Pincode</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredGodowns.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      style={{ textAlign: "center", color: "#64748b" }}
-                    >
-                      {godowns.length === 0
-                        ? "No godowns created yet."
-                        : "No godowns match the current filters."}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredGodowns.map((godown) => (
-                    <tr key={godown._id}>
-                      <td>
-                        <strong>{godown.name}</strong>
-                      </td>
-                      <td>{godown.streetAddress || "N/A"}</td>
-                      <td>{godown.city || "N/A"}</td>
-                      <td>{godown.state || "N/A"}</td>
-                      <td>{godown.pincode || "N/A"}</td>
-                      <td>
-                        <div style={{ display: "flex", gap: 8 }}>
-                          <button
-                            className="btn btn-secondary btn-icon btn-sm"
-                            onClick={() => openEditGodownForm(godown)}
-                          >
-                            <FiEdit2 size={14} />
-                          </button>
-                          <button
-                            className="btn btn-danger btn-icon btn-sm"
-                            onClick={() => deleteGodown(godown._id)}
-                          >
-                            <FiTrash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+          }
+        />
       )}
 
       <Modal

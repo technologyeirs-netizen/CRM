@@ -17,7 +17,11 @@ import InvoiceHeader from "../../components/invoice/InvoiceHeader";
 import SalesInvoicePartySection from "../../components/invoice/SalesInvoicePartySection";
 import InvoiceItemsTable from "../../components/invoice/InvoiceItemsTable";
 import { formatAddress } from "../../utils/formatAddress";
-import { useInvoiceCalculations } from "../../hooks/useInvoiceCalculations";
+import {
+  useInvoiceCalculations,
+  normalizePrefix,
+  BILLING_OPTIONS,
+} from "../../hooks/useInvoiceCalculations";
 import InvoiceSummarySection from "../../components/invoice/InvoiceSummarySection";
 import InvoiceNotesSection from "../../components/invoice/invoiceNotesSection";
 import InvoiceBankDetailsSection from "../../components/invoice/InvoiceBankDetailsSection";
@@ -85,6 +89,13 @@ export default function CreateSalesQuotationPage() {
   const autoRoundOff = true;
   const setAutoRoundOff = () => {};
   const [isEditMode, setIsEditMode] = useState(false);
+
+  const [billingOption, setBillingOption] = useState("Standard Supply");
+  const [pricingMode, setPricingMode] = useState("without_tax");
+  const [referenceNumber, setReferenceNumber] = useState("");
+  const [referredBy, setReferredBy] = useState("");
+  const [showWatermark, setShowWatermark] = useState(true);
+  const [watermarkText, setWatermarkText] = useState("");
 
   // Quotations don't apply TCS or collect payment - kept as inert
   // state only because useInvoiceCalculations / InvoiceSummarySection
@@ -221,12 +232,21 @@ export default function CreateSalesQuotationPage() {
     if (!pref) return;
 
     setQuotationPrefix(
-      `${pref.quotationPrefix || "ET/QT/"}${pref.financialYear || ""}/`
+      normalizePrefix(pref.quotationPrefix || "ET/QT/", pref.financialYear)
     );
 
     setQuotationNumber(
       String(pref.currentQuotationNumber ?? 1).padStart(4, "0")
     );
+
+    if (salesSettings?.billingPreferences) {
+      setBillingOption(salesSettings.billingPreferences.defaultBillingOption || "Standard Supply");
+      setPricingMode(salesSettings.billingPreferences.defaultPricingMode || "without_tax");
+    }
+    if (salesSettings?.watermarkPreferences) {
+      setShowWatermark(salesSettings.watermarkPreferences.enabled !== false);
+      setWatermarkText(salesSettings.watermarkPreferences.defaultText || "");
+    }
 
   }, [salesSettings, quotationId]);
 
@@ -246,6 +266,7 @@ export default function CreateSalesQuotationPage() {
     selectedTCS,
     autoRoundOff,
     amountReceived,
+    pricingMode,
   });
 
   const handleSaveQuotation = async () => {
@@ -298,6 +319,13 @@ export default function CreateSalesQuotationPage() {
         totalDiscount,
         totalTax,
         totalAmount,
+
+        billingOption,
+        pricingMode,
+        referenceNumber,
+        referredBy,
+        showWatermark,
+        watermarkText,
       };
 
       if (isEditMode) {
@@ -346,6 +374,11 @@ export default function CreateSalesQuotationPage() {
 
       const formattedItems = (quotation?.items || []).map((item, index) => ({
         _id: item?.itemId || item?._id || `${Date.now()}-${index}`,
+        itemType: item?.itemType || "product",
+        itemRefModel: item?.itemRefModel || "WebsiteProduct",
+        serialNumber: item?.serialNumber || "",
+        gstClassification: item?.gstClassification || "",
+        pricingMode: item?.pricingMode || quotation?.pricingMode || "without_tax",
         name: item?.name || "",
         itemCode: item?.itemCode || "",
         hsnCode: item?.hsnCode || "",
@@ -354,7 +387,8 @@ export default function CreateSalesQuotationPage() {
         purchasePrice: Number(item?.purchasePrice || 0),
         discountOnSalesPrice: Number(item?.discountOnSalesPrice || 0),
         tax: Number(item?.tax || item?.gstTaxRate || 0),
-        measuringUnit: item?.measuringUnit || "PCS",
+        measuringUnit:
+          item?.measuringUnit || (item?.itemType === "service" ? "Service" : "PCS"),
       }));
 
       setQuotationItems(formattedItems);
@@ -366,6 +400,12 @@ export default function CreateSalesQuotationPage() {
       setGlobalDiscount(quotation?.globalDiscount || 0);
       setAdditionalCharges(quotation?.additionalCharges || 0);
       setSelectedBankDetails(quotation.bankDetails);
+      setBillingOption(quotation?.billingOption || "Standard Supply");
+      setPricingMode(quotation?.pricingMode || "without_tax");
+      setReferenceNumber(quotation?.referenceNumber || "");
+      setReferredBy(quotation?.referredBy || "");
+      setShowWatermark(quotation?.showWatermark !== false);
+      setWatermarkText(quotation?.watermarkText || "");
     } catch (error) {
       console.log(error);
       toast.error("Failed to fetch quotation");
@@ -378,22 +418,22 @@ export default function CreateSalesQuotationPage() {
   const handleAddItemClick = (product, qty = 1) => {
     if (!product) return;
 
+    const isService = product.itemType === "service";
     const addQty = Number(qty) > 0 ? Number(qty) : 1;
-    const availableStock = Number(product.stock || 0);
+    const availableStock = isService ? 0 : Number(product.stock || 0);
 
-    const existingItem = quotationItems.find((i) => i._id === product._id);
+    const existingItem = quotationItems.find(
+      (i) => i._id === product._id && (i.itemType || "product") === (product.itemType || "product")
+    );
 
     if (existingItem) {
       setQuotationItems((prev) =>
         prev.map((i) => {
           if (i._id !== product._id) return i;
 
-          // NOTE: a quotation is not a real sale yet, so item
-          // quantity here is only ever capped for sanity - it is
-          // never deducted from actual product stock.
           let nextQty = Number(i.qty || 1) + addQty;
 
-          if (availableStock > 0 && nextQty > availableStock) {
+          if (!isService && availableStock > 0 && nextQty > availableStock) {
             nextQty = availableStock;
           }
 
@@ -405,16 +445,21 @@ export default function CreateSalesQuotationPage() {
         ...prev,
         {
           _id: product._id,
-          name: product.productName || "",
+          itemType: product.itemType || "product",
+          itemRefModel: product.itemRefModel || (isService ? "WebsiteService" : "WebsiteProduct"),
+          serialNumber: product.serialNumber || "",
+          gstClassification: product.gstClassification || "",
+          name: product.productName || product.name || "",
           itemCode: product.modelNo || "",
-          hsnCode: product.hsn || "",
-          qty: availableStock > 0 ? Math.min(addQty, availableStock) : addQty,
+          hsnCode: product.hsn || product.sacCode || "",
+          qty: !isService && availableStock > 0 ? Math.min(addQty, availableStock) : addQty,
           salesPrice: Number(product.price || 0),
           purchasePrice: Number(product.purchasePrice || 0),
           discountOnSalesPrice: Number(product.discount || 0),
-          tax: Number(product.tax || product.gstTaxRate || 0),
+          tax: Number(product.tax ?? product.gstTaxRate ?? 0),
           availableStock,
-          measuringUnit: "PCS",
+          measuringUnit:
+            product.measuringUnit || (isService ? "Service" : "PCS"),
         },
       ]);
     }
@@ -503,6 +548,86 @@ export default function CreateSalesQuotationPage() {
                 className="w-full border border-gray-300 rounded px-2 py-1 outline-none text-gray-700"
               />
             </div>
+
+            <div className="col-span-3 bg-slate-50 border border-slate-200 rounded p-2.5 grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label className="text-[11px] text-gray-500 block mb-1 font-medium">
+                  Billing Option
+                </label>
+                <select
+                  value={billingOption}
+                  onChange={(e) => setBillingOption(e.target.value)}
+                  className="w-full border border-gray-300 rounded px-2 py-1.5 bg-white outline-none text-gray-700"
+                >
+                  {BILLING_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-gray-500 block mb-1 font-medium">
+                  Rate / GST Mode
+                </label>
+                <select
+                  value={pricingMode}
+                  onChange={(e) => setPricingMode(e.target.value)}
+                  className="w-full border border-gray-300 rounded px-2 py-1.5 bg-white outline-none text-gray-700"
+                >
+                  <option value="without_tax">Exclusive of GST</option>
+                  <option value="with_tax">Inclusive of GST</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-gray-500 block mb-1 font-medium">
+                  Reference No.
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Enquiry / Tender Ref"
+                  value={referenceNumber}
+                  onChange={(e) => setReferenceNumber(e.target.value)}
+                  className="w-full border border-gray-300 rounded px-2 py-1 bg-white outline-none text-gray-700"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] text-gray-500 block mb-1 font-medium">
+                  Referred By
+                </label>
+                <input
+                  type="text"
+                  placeholder="Salesperson / Partner"
+                  value={referredBy}
+                  onChange={(e) => setReferredBy(e.target.value)}
+                  className="w-full border border-gray-300 rounded px-2 py-1 bg-white outline-none text-gray-700"
+                />
+              </div>
+
+              <div className="col-span-2 flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                <label className="flex items-center gap-1.5 font-medium text-gray-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showWatermark}
+                    onChange={(e) => setShowWatermark(e.target.checked)}
+                    className="rounded text-indigo-600"
+                  />
+                  Show Watermark
+                </label>
+                {showWatermark && (
+                  <input
+                    type="text"
+                    placeholder="Auto (QUOTATION)"
+                    value={watermarkText}
+                    onChange={(e) => setWatermarkText(e.target.value)}
+                    className="flex-1 max-w-[200px] border border-gray-300 rounded px-2 py-1 bg-white outline-none text-gray-700"
+                  />
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -515,6 +640,7 @@ export default function CreateSalesQuotationPage() {
           totalTax={totalTax}
           subtotal={subtotal}
           setShowItemModal={setShowItemModal}
+          pricingMode={pricingMode}
         />
 
         {/* BOTTOM SECTIONS */}

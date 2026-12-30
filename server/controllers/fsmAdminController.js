@@ -242,10 +242,33 @@ exports.assignJob = async (req, res) => {
 // @access  Private/Admin
 exports.getAllFsmJobs = async (req, res) => {
   try {
-    const { status, fsmUserId } = req.query;
+    const { status, fsmUserId, search, startDate, endDate } = req.query;
     const filter = {};
-    if (status) filter.status = status;
+    if (status === 'overdue') {
+      filter.status = { $in: ['pending', 'accepted', 'in_progress'] };
+      filter.preferredDate = { $lt: new Date(), $ne: null };
+    } else if (status) {
+      filter.status = status;
+    }
     if (fsmUserId) filter.assignedTo = fsmUserId;
+    if (startDate || endDate) {
+      filter.createdAt = {};
+      if (startDate) filter.createdAt.$gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        filter.createdAt.$lte = end;
+      }
+    }
+    if (search && String(search).trim()) {
+      const s = String(search).trim();
+      filter.$or = [
+        { customerName: { $regex: s, $options: 'i' } },
+        { serviceName: { $regex: s, $options: 'i' } },
+        { customerPhone: { $regex: s, $options: 'i' } },
+        { customerEmail: { $regex: s, $options: 'i' } },
+      ];
+    }
 
     const jobs = await FsmJob.find(filter)
       .populate('assignedTo', 'fullName phone email isActive')

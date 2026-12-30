@@ -7,7 +7,24 @@
 
 // Roles that own a specific department/module and can invite people into
 // their OWN team (subject to Super Admin approval).
-const TEAM_ROLES = ['account', 'sales', 'service', 'delivery', 'hr', 'b2c', 'website'];
+const TEAM_ROLES = [
+  'account',
+  'sales',
+  'technical',
+  'marketing',
+  'service',
+  'delivery',
+  'hr',
+  'b2c',
+  'website',
+];
+
+const CORE_TEAMS = [
+  { key: 'sales', label: 'Sales Team' },
+  { key: 'technical', label: 'Technical Team' },
+  { key: 'marketing', label: 'Marketing Team' },
+  { key: 'delivery', label: 'Delivery Team / Field Team' },
+];
 
 // Roles that are treated as the top-level Super Admin (full, unrestricted
 // access to every module + all records + user approval powers).
@@ -28,8 +45,10 @@ const TEAM_LABELS = {
   superadmin: 'Super Admin',
   account: 'Account Team',
   sales: 'Sales Team',
+  technical: 'Technical Team',
+  marketing: 'Marketing Team',
   service: 'Service Team',
-  delivery: 'Delivery Team',
+  delivery: 'Delivery Team / Field Team',
   hr: 'HR Team',
   b2c: 'B2C Team',
   website: 'Website Team',
@@ -38,6 +57,7 @@ const TEAM_LABELS = {
 
 module.exports = {
   TEAM_ROLES,
+  CORE_TEAMS,
   SUPERADMIN_ROLES,
   FIELD_ROLES,
   ALL_ROLES,

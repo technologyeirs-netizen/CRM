@@ -12,6 +12,7 @@ import { godownService } from '../services/godownService';
 import { categoryService } from '../services/categoryService';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { useAuth } from '../context/AuthContext';
 
 const createQuoteNumber = () => {
@@ -812,62 +813,94 @@ const BillQuotationPage = () => {
           <p style={{ marginTop: 0, marginBottom: 12, color: '#64748b' }}>
             Select catalog items to add them directly into the quotation. Checked items will appear in the quotation PDF.
           </p>
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Select</th>
-                  <th>Item</th>
-                  <th>Type</th>
-                  <th>Category</th>
-                  <th>Sales Price</th>
-                  <th>Stock</th>
-                  <th>Godown</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {catalogItems.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} style={{ textAlign: 'center', color: '#64748b' }}>
-                      No items found. Add your first item to begin building quotations.
-                    </td>
-                  </tr>
-                ) : (
-                  catalogItems.map((catalogItem) => (
-                    <tr key={catalogItem._id}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={selectedCatalogItemIds.includes(catalogItem._id)}
-                          onChange={(event) => toggleCatalogItem(catalogItem, event.target.checked)}
-                        />
-                      </td>
-                      <td>
-                        <strong>{catalogItem.name}</strong>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>{catalogItem.itemCode || catalogItem.serviceCode || 'No code'}</div>
-                      </td>
-                      <td style={{ textTransform: 'capitalize' }}>{catalogItem.itemType}</td>
-                      <td>{catalogItem.category || 'N/A'}</td>
-                      <td>Rs {formatRupees(catalogItem.salesPrice)}</td>
-                      <td>{formatRupees(catalogItem.openingStock || 0)}</td>
-                      <td>{catalogItem.godown?.name || 'N/A'}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEditItemForm(catalogItem)} title="Edit item">
-                            <FiEdit2 size={14} />
-                          </button>
-                          <button className="btn btn-danger btn-icon btn-sm" onClick={() => deleteItem(catalogItem._id)} title="Delete item">
-                            <FiTrash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={[
+              {
+                key: 'select',
+                label: 'Select',
+                filterable: false,
+                sortable: false,
+                render: (catalogItem) => (
+                  <input
+                    type="checkbox"
+                    checked={selectedCatalogItemIds.includes(catalogItem._id)}
+                    onChange={(event) => toggleCatalogItem(catalogItem, event.target.checked)}
+                  />
+                ),
+              },
+              {
+                key: 'name',
+                label: 'Item',
+                accessor: (i) => `${i.name || ''} ${i.itemCode || i.serviceCode || ''}`.trim(),
+                render: (catalogItem) => (
+                  <div>
+                    <strong>{catalogItem.name}</strong>
+                    <div className="text-xs text-slate-500">
+                      {catalogItem.itemCode || catalogItem.serviceCode || 'No code'}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'itemType',
+                label: 'Type',
+                accessor: (i) => i.itemType || '',
+                render: (i) => <span className="capitalize">{i.itemType}</span>,
+              },
+              {
+                key: 'category',
+                label: 'Category',
+                accessor: (i) => i.category || 'N/A',
+              },
+              {
+                key: 'salesPrice',
+                label: 'Sales Price',
+                accessor: (i) => Number(i.salesPrice || 0),
+                render: (i) => `Rs ${formatRupees(i.salesPrice)}`,
+              },
+              {
+                key: 'openingStock',
+                label: 'Stock',
+                accessor: (i) => Number(i.openingStock || 0),
+                render: (i) => formatRupees(i.openingStock || 0),
+              },
+              {
+                key: 'godown',
+                label: 'Godown',
+                accessor: (i) => i.godown?.name || 'N/A',
+              },
+              {
+                key: 'actions',
+                label: 'Actions',
+                filterable: false,
+                sortable: false,
+                align: 'right',
+                render: (catalogItem) => (
+                  <div className="inline-flex gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-icon btn-sm"
+                      onClick={() => openEditItemForm(catalogItem)}
+                      title="Edit item"
+                    >
+                      <FiEdit2 size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-icon btn-sm"
+                      onClick={() => deleteItem(catalogItem._id)}
+                      title="Delete item"
+                    >
+                      <FiTrash2 size={14} />
+                    </button>
+                  </div>
+                ),
+              },
+            ]}
+            data={catalogItems}
+            emptyMessage="No items found. Add your first item to begin building quotations."
+            searchPlaceholder="Search catalog items..."
+          />
         </div>
       </div>
 
@@ -878,48 +911,67 @@ const BillQuotationPage = () => {
             <FiPlus /> Add Godown
           </button>
         </div>
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Street Address</th>
-                <th>City</th>
-                <th>State</th>
-                <th>Pincode</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {godowns.length === 0 ? (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>
-                    No godowns available yet.
-                  </td>
-                </tr>
-              ) : (
-                godowns.map((godown) => (
-                  <tr key={godown._id}>
-                    <td><strong>{godown.name}</strong></td>
-                    <td>{godown.streetAddress || 'N/A'}</td>
-                    <td>{godown.city || 'N/A'}</td>
-                    <td>{godown.state || 'N/A'}</td>
-                    <td>{godown.pincode || 'N/A'}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEditGodownForm(godown)} title="Edit godown">
-                          <FiEdit2 size={14} />
-                        </button>
-                        <button className="btn btn-danger btn-icon btn-sm" onClick={() => deleteGodown(godown._id)} title="Delete godown">
-                          <FiTrash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+        <div className="card-body">
+          <DataTable
+            columns={[
+              {
+                key: 'name',
+                label: 'Name',
+                accessor: (g) => g.name || '',
+                render: (g) => <strong>{g.name}</strong>,
+              },
+              {
+                key: 'streetAddress',
+                label: 'Street Address',
+                accessor: (g) => g.streetAddress || 'N/A',
+              },
+              {
+                key: 'city',
+                label: 'City',
+                accessor: (g) => g.city || 'N/A',
+              },
+              {
+                key: 'state',
+                label: 'State',
+                accessor: (g) => g.state || 'N/A',
+              },
+              {
+                key: 'pincode',
+                label: 'Pincode',
+                accessor: (g) => g.pincode || 'N/A',
+              },
+              {
+                key: 'actions',
+                label: 'Actions',
+                filterable: false,
+                sortable: false,
+                align: 'right',
+                render: (godown) => (
+                  <div className="inline-flex gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-icon btn-sm"
+                      onClick={() => openEditGodownForm(godown)}
+                      title="Edit godown"
+                    >
+                      <FiEdit2 size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-icon btn-sm"
+                      onClick={() => deleteGodown(godown._id)}
+                      title="Delete godown"
+                    >
+                      <FiTrash2 size={14} />
+                    </button>
+                  </div>
+                ),
+              },
+            ]}
+            data={godowns}
+            emptyMessage="No godowns available yet."
+            searchPlaceholder="Search godowns..."
+          />
         </div>
       </div>
 

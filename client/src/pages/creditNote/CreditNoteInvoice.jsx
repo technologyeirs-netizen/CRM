@@ -18,6 +18,7 @@ import {
 import { salesInvoiceService } from "../../services/salesInvoiceService";
 import { creditNoteService } from "../../services/creditNoteService";
 import { toast } from "react-hot-toast";
+import DataTable from "../../components/common/DataTable";
 export default function CreditInvoiceNote() {
   const navigate = useNavigate();
   // =========================
@@ -307,194 +308,113 @@ const handleViewCreditNote = (id) => {
         </div>
       </div>
 
-      {/* Invoices Table */}
       {/* Credit Notes Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-visible">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-[#f1f3f5] text-gray-600 text-xs font-semibold uppercase border-b border-gray-200">
-             
-
-              <th className="py-3 px-4">Date</th>
-
-              <th className="py-3 px-4">Credit Note Number</th>
-
-              <th className="py-3 px-4">Party Name</th>
-
-              <th className="py-3 px-4">Invoice No</th>
-
-              <th className="py-3 px-4">Amount</th>
-
-              <th className="py-3 px-4">Status</th>
-
-              <th className="py-3 px-4 w-12"></th>
-            </tr>
-          </thead>
-
-          <tbody className="text-sm text-gray-700 divide-y divide-gray-100">
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-gray-500">
-                  Loading credit notes...
-                </td>
-              </tr>
-            ) : creditNotes.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-gray-400">
-                  No credit notes found
-                </td>
-              </tr>
-            ) : (
-              creditNotes.map((creditNote, index) => (
-                <tr
-                  key={creditNote._id}
-                  onClick={() =>
-                    handleViewCreditNote(
-                      creditNote._id
-                    )
-                  }
-
-                className={`hover:bg-gray-50 transition-colors cursor-pointer ${
-                  activeMenuIndex === index ? "bg-slate-50" : ""
+      <DataTable
+        columns={[
+          {
+            key: "creditNoteDate",
+            label: "Date",
+            accessor: (r) => formatDate(r.creditNoteDate),
+            render: (r) => (
+              <span className="text-gray-500">{formatDate(r.creditNoteDate)}</span>
+            ),
+          },
+          {
+            key: "fullCreditNoteNumber",
+            label: "Credit Note Number",
+            accessor: (r) => r.fullCreditNoteNumber || "",
+            render: (r) => (
+              <span className="font-medium text-indigo-700">
+                {r.fullCreditNoteNumber}
+              </span>
+            ),
+          },
+          {
+            key: "party",
+            label: "Party Name",
+            accessor: (r) => r.party?.name || "—",
+            render: (r) => (
+              <span className="font-medium text-gray-800">
+                {r.party?.name || "—"}
+              </span>
+            ),
+          },
+          {
+            key: "salesInvoiceNumber",
+            label: "Invoice No",
+            accessor: (r) => r.salesInvoiceNumber || "—",
+          },
+          {
+            key: "totalAmount",
+            label: "Amount",
+            accessor: (r) => Number(r.invoiceData?.totalAmount || 0),
+            render: (r) => (
+              <span className="font-semibold text-gray-800 tabular-nums">
+                ₹ {Number(r.invoiceData?.totalAmount || 0).toLocaleString("en-IN")}
+              </span>
+            ),
+          },
+          {
+            key: "status",
+            label: "Status",
+            accessor: (r) => r.status || "",
+            render: (creditNote) => (
+              <span
+                className={`px-2.5 py-1 rounded text-xs font-semibold ${
+                  creditNote.status === "Refunded"
+                    ? "bg-blue-50 text-blue-700 border border-blue-200"
+                    : creditNote.status === "Unpaid"
+                    ? "bg-red-50 text-red-700 border border-red-200"
+                    : "bg-gray-50 text-gray-700 border border-gray-200"
                 }`}
               >
-                  
-
-                <td className="py-4 px-4 text-gray-500">
-                  {formatDate(creditNote.creditNoteDate)}
-                </td>
-
-                                <td className="py-4 px-4 font-medium text-gray-700">
-                  {creditNote.fullCreditNoteNumber}
-                </td>
-
-                <td className="py-4 px-4 font-medium text-gray-800">
-                  {creditNote.party?.name}
-                </td>
-
-                <td className="py-4 px-4 text-gray-700">
-                  {creditNote.salesInvoiceNumber}
-                </td>
-
-                <td className="py-4 px-4 font-semibold text-gray-800">
-                  ₹ {Number(
-                      creditNote.invoiceData?.totalAmount || 0
-                    ).toLocaleString("en-IN")}
-                </td>
-
-                  <td className="py-4 px-4">
-                    <span
-                    className={`px-2.5 py-1 rounded text-xs font-semibold ${
-                      creditNote.status === "Refunded"
-                        ? "bg-blue-50 text-blue-700 border border-blue-200"
-                        : creditNote.status === "Unpaid"
-                        ? "bg-red-50 text-red-700 border border-red-200"
-                        : "bg-gray-50 text-gray-700 border border-gray-200"
-                    }`}
-                  >
-                    {creditNote.status}
-                  </span>
-                  </td>
-
-                  <td className="py-4 px-4 text-right relative">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleActionMenu(index, e);
-                      }}
-                      className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100"
-                    >
-                      <MoreVertical size={16} />
-                    </button>
-
-                    {activeMenuIndex === index && (
-                      <div className="absolute right-12 top-2 w-44 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-
-                            handleViewCreditNote(
-                              creditNote._id
-                            );
-
-                            setActiveMenuIndex(null);
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          <FileText size={16} />
-                          View
-                        </button>
-                        {/* <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleEditCreditNote(
-                            creditNote._id
-                          );
-                        }}
-                        className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                      >
-                        <Edit size={16} />
-                        Edit
-                      </button> */}
-
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteCreditNote(
-                              creditNote._id
-                            );
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2
-                            size={16}
-                            className="text-red-500"
-                          />
-                          Delete
-                        </button>
-
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-
-        {/* Pagination */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100">
-          <p className="text-sm text-gray-500">
-            Page {page} of {totalPages}
-          </p>
-
-          <div className="flex items-center gap-2">
-            <button
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-              className={`px-4 py-2 rounded-lg border text-sm ${
-                page === 1
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  : "bg-white hover:bg-gray-50"
-              }`}
-            >
-              Previous
-            </button>
-
-            <button
-              disabled={page === totalPages}
-              onClick={() => setPage(page + 1)}
-              className={`px-4 py-2 rounded-lg border text-sm ${
-                page === totalPages
-                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  : "bg-white hover:bg-gray-50"
-              }`}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      </div>
+                {creditNote.status}
+              </span>
+            ),
+          },
+          {
+            key: "actions",
+            label: "Actions",
+            filterable: false,
+            sortable: false,
+            align: "right",
+            render: (creditNote) => (
+              <div
+                className="inline-flex items-center gap-1.5"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleViewCreditNote(creditNote._id)}
+                  className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:text-indigo-700"
+                  title="View Credit Note"
+                >
+                  <FileText size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCreditNote(creditNote._id)}
+                  className="p-1.5 rounded-lg border border-gray-200 text-red-500 hover:bg-red-50"
+                  title="Delete Credit Note"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        data={creditNotes}
+        loading={loading}
+        emptyMessage="No credit notes found"
+        onRowClick={(creditNote) => handleViewCreditNote(creditNote._id)}
+        searchPlaceholder="Search credit notes, party, invoice no..."
+        serverPagination={{
+          page,
+          totalPages,
+          total: creditNotes.length < limit && page === 1 ? creditNotes.length : totalPages * limit,
+          onPageChange: setPage,
+        }}
+      />
 
       {/* Floating Bottom Help Icon */}
       <div className="absolute bottom-6 right-6">

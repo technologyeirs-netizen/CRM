@@ -3,6 +3,7 @@ import { FiCalendar, FiClock, FiCheckCircle, FiXCircle, FiSearch, FiRefreshCw } 
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
+import DataTable from '../components/common/DataTable';
 import { fsmAdminService } from '../services/fsmAdminService';
 
 const fmtDate = (value) => (value ? format(new Date(value), 'dd MMM yyyy') : '—');
@@ -149,55 +150,60 @@ const FsmLeavesPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Service Man</th>
-                  <th>Phone</th>
-                  <th>From</th>
-                  <th>To</th>
-                  <th>Reason</th>
-                  <th>Status</th>
-                  <th>Applied On</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length ? (
-                  filtered.map((leave) => (
-                    <tr key={leave._id}>
-                      <td style={{ fontWeight: 600 }}>{leave.fsmUser?.fullName || '—'}</td>
-                      <td>{leave.fsmUser?.phone || '—'}</td>
-                      <td>{fmtDate(leave.fromDate)}</td>
-                      <td>{fmtDate(leave.toDate)}</td>
-                      <td>{leave.reason || '—'}</td>
-                      <td>
-                        <span className={`badge ${STATE_BADGE[leave.state] || 'badge-secondary'}`}>
-                          {STATE_LABEL[leave.state] || leave.state}
-                        </span>
-                      </td>
-                      <td>{fmtDateTime(leave.createdAt)}</td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={7}>
-                      <div className="empty-state">
-                        <h3>No leave requests found</h3>
-                        <p>Leave requests submitted by service men from the FSM app will show up here.</p>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'serviceMan',
+              label: 'Service Man',
+              accessor: (l) => l.fsmUser?.fullName || '—',
+              render: (l) => <span className="font-semibold">{l.fsmUser?.fullName || '—'}</span>,
+            },
+            {
+              key: 'phone',
+              label: 'Phone',
+              accessor: (l) => l.fsmUser?.phone || '—',
+            },
+            {
+              key: 'fromDate',
+              label: 'From',
+              accessor: (l) => fmtDate(l.fromDate),
+            },
+            {
+              key: 'toDate',
+              label: 'To',
+              accessor: (l) => fmtDate(l.toDate),
+            },
+            {
+              key: 'reason',
+              label: 'Reason',
+              accessor: (l) => l.reason || '—',
+            },
+            {
+              key: 'state',
+              label: 'Status',
+              accessor: (l) => STATE_LABEL[l.state] || l.state || '',
+              render: (leave) => (
+                <span className={`badge ${STATE_BADGE[leave.state] || 'badge-secondary'}`}>
+                  {STATE_LABEL[leave.state] || leave.state}
+                </span>
+              ),
+            },
+            {
+              key: 'createdAt',
+              label: 'Applied On',
+              accessor: (l) => fmtDateTime(l.createdAt),
+            },
+          ]}
+          data={filtered}
+          emptyMessage="No leave requests found"
+          searchPlaceholder="Search service man, phone, reason..."
+        />
+      )}
     </div>
   );
 };

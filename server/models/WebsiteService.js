@@ -18,6 +18,14 @@ const WebsiteServiceSchema = new mongoose.Schema(
       ],
       default: [],
     },
+    // CRM Service Inventory enhancements (optional, backward-compatible with website/app)
+    sacCode: { type: String, trim: true, default: '' },
+    gstClassification: { type: String, trim: true, default: '' },
+    gstTaxRate: { type: Number, default: 0, min: 0 },
+    category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null },
+    serviceType: { type: String, trim: true, default: 'General Service' },
+    measuringUnit: { type: String, trim: true, default: 'Service' },
+    isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

@@ -3,6 +3,7 @@ import { FiEdit2, FiMail, FiPlus, FiSearch, FiTarget, FiTrash2, FiTrendingUp } f
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { campaignService } from '../services/campaignService';
 import { useAuth } from '../context/AuthContext';
 
@@ -201,64 +202,102 @@ const CampaignsPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner />
-        ) : (
-          <>
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Campaign ID</th>
-                    <th>Name</th>
-                    <th>Channel</th>
-                    <th>Reach</th>
-                    <th>ROI</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {campaignList.length ? campaignList.map((campaign) => (
-                    <tr key={campaign._id}>
-                      <td style={{ fontWeight: 600 }}>{campaign.campaignId}</td>
-                      <td>{campaign.name}</td>
-                      <td>{channelLabelMap[campaign.channel] || campaign.channel}</td>
-                      <td>{Number(campaign.reach || 0).toLocaleString()}</td>
-                      <td>{Number(campaign.roi || 0).toFixed(2)}x</td>
-                      <td><span className={`badge ${campaign.status === 'active' ? 'badge-success' : campaign.status === 'completed' ? 'badge-info' : campaign.status === 'paused' ? 'badge-warning' : 'badge-secondary'}`}>{campaign.status}</span></td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(campaign)} title="Edit">
-                            <FiEdit2 size={14} />
-                          </button>
-                          {isAdmin && (
-                            <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(campaign._id, campaign.campaignId)} title="Delete">
-                              <FiTrash2 size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )) : (
-                    <tr><td colSpan={7}><div className="empty-state"><h3>No campaigns found</h3></div></td></tr>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'campaignId',
+              label: 'Campaign ID',
+              accessor: (c) => c.campaignId || '',
+              render: (c) => <span className="font-semibold">{c.campaignId}</span>,
+            },
+            {
+              key: 'name',
+              label: 'Name',
+              accessor: (c) => c.name || '',
+            },
+            {
+              key: 'channel',
+              label: 'Channel',
+              accessor: (c) => channelLabelMap[c.channel] || c.channel || '',
+            },
+            {
+              key: 'reach',
+              label: 'Reach',
+              accessor: (c) => Number(c.reach || 0),
+              render: (c) => Number(c.reach || 0).toLocaleString('en-IN'),
+            },
+            {
+              key: 'roi',
+              label: 'ROI',
+              accessor: (c) => Number(c.roi || 0),
+              render: (c) => `${Number(c.roi || 0).toFixed(2)}x`,
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              accessor: (c) => c.status || '',
+              render: (campaign) => (
+                <span
+                  className={`badge ${
+                    campaign.status === 'active'
+                      ? 'badge-success'
+                      : campaign.status === 'completed'
+                      ? 'badge-info'
+                      : campaign.status === 'paused'
+                      ? 'badge-warning'
+                      : 'badge-secondary'
+                  }`}
+                >
+                  {campaign.status}
+                </span>
+              ),
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (campaign) => (
+                <div className="inline-flex gap-1.5">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => openEdit(campaign)}
+                    title="Edit"
+                  >
+                    <FiEdit2 size={14} />
+                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-icon btn-sm"
+                      onClick={() => handleDelete(campaign._id, campaign.campaignId)}
+                      title="Delete"
+                    >
+                      <FiTrash2 size={14} />
+                    </button>
                   )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="pagination">
-              <span>Showing {campaignList.length} of {total} campaigns</span>
-              <div className="pagination-controls">
-                <button className="btn btn-secondary btn-sm" disabled={filters.page <= 1} onClick={() => setFilters((p) => ({ ...p, page: p.page - 1 }))}>Previous</button>
-                <span style={{ padding: '5px 10px', fontSize: 13 }}>Page {filters.page} of {totalPages}</span>
-                <button className="btn btn-secondary btn-sm" disabled={filters.page >= totalPages} onClick={() => setFilters((p) => ({ ...p, page: p.page + 1 }))}>Next</button>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+                </div>
+              ),
+            },
+          ]}
+          data={campaignList}
+          emptyMessage="No campaigns found"
+          showGlobalSearch={false}
+          serverPagination={{
+            page: filters.page,
+            totalPages,
+            total,
+            onPageChange: (nextPage) => setFilters((p) => ({ ...p, page: nextPage })),
+          }}
+        />
+      )}
 
       <Modal
         isOpen={showForm}

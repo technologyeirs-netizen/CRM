@@ -16,6 +16,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { fsmAdminService } from '../services/fsmAdminService';
 
 const STATUS_BADGE = {
@@ -273,121 +274,164 @@ const FsmJobsPage = () => {
         )}
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner />
-        ) : tab === 'unassigned' ? (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Service</th>
-                  <th>Customer</th>
-                  <th>Phone</th>
-                  <th>Email</th>
-                  <th>Address</th>
-                  <th>Booked At</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bookings.length ? (
-                  bookings.map((b) => (
-                    <tr key={b._id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{b.serviceName || 'N/A'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Rs {Number(b.servicePrice || 0).toLocaleString()}</div>
-                      </td>
-                      <td>{b.customerName || 'N/A'}</td>
-                      <td>{b.phoneNumber || 'N/A'}</td>
-                      <td>{b.email || 'N/A'}</td>
-                      <td>{b.address || 'N/A'}</td>
-                      <td>{fmtDate(b.createdAt)}</td>
-                      <td>
-                        <button className="btn btn-primary btn-sm" onClick={() => openAssign(b)}>
-                          <FiUserPlus size={14} /> Assign
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={7}>
-                      <div className="empty-state">
-                        <h3>No unassigned leads</h3>
-                        <p>All incoming website bookings have been assigned to a service man.</p>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Service</th>
-                  <th>Customer</th>
-                  <th>Technician</th>
-                  <th>Status</th>
-                  <th>Assigned On</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredJobs.length ? (
-                  filteredJobs.map((job) => (
-                    <tr key={job._id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{job.serviceName || 'N/A'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Rs {Number(job.servicePrice || 0).toLocaleString()}</div>
-                      </td>
-                      <td>
-                        <div>{job.customerName || 'N/A'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{job.customerPhone}</div>
-                      </td>
-                      <td>{job.assignedTo?.fullName || '—'}</td>
-                      <td>
-                        <span className={`badge ${STATUS_BADGE[job.status] || 'badge-secondary'}`}>
-                          {STATUS_LABEL[job.status] || job.status}
-                        </span>
-                      </td>
-                      <td>{fmtDate(job.createdAt)}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <button className="btn btn-secondary btn-icon btn-sm" onClick={() => setViewJob(job)} title="View Details">
-                            <FiEye size={14} />
-                          </button>
-                          {['pending', 'accepted'].includes(job.status) && (
-                            <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openReassign(job)} title="Reassign">
-                              <FiRepeat size={14} />
-                            </button>
-                          )}
-                          {job.status !== 'completed' && job.status !== 'cancelled' && (
-                            <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleCancel(job)} title="Cancel Job">
-                              <FiXCircle size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={6}>
-                      <div className="empty-state">
-                        <h3>No FSM job requests found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : tab === 'unassigned' ? (
+        <DataTable
+          columns={[
+            {
+              key: 'serviceName',
+              label: 'Service',
+              accessor: (b) => b.serviceName || 'N/A',
+              render: (b) => (
+                <div>
+                  <div className="font-semibold text-slate-900">{b.serviceName || 'N/A'}</div>
+                  <div className="text-xs text-slate-500">
+                    Rs {Number(b.servicePrice || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'customerName',
+              label: 'Customer',
+              accessor: (b) => b.customerName || 'N/A',
+            },
+            {
+              key: 'phoneNumber',
+              label: 'Phone',
+              accessor: (b) => b.phoneNumber || 'N/A',
+            },
+            {
+              key: 'email',
+              label: 'Email',
+              accessor: (b) => b.email || 'N/A',
+            },
+            {
+              key: 'address',
+              label: 'Address',
+              accessor: (b) => b.address || 'N/A',
+            },
+            {
+              key: 'createdAt',
+              label: 'Booked At',
+              accessor: (b) => fmtDate(b.createdAt),
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (b) => (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => openAssign(b)}
+                >
+                  <FiUserPlus size={14} /> Assign
+                </button>
+              ),
+            },
+          ]}
+          data={bookings}
+          showGlobalSearch={false}
+          emptyMessage="No unassigned leads — all incoming website bookings have been assigned."
+        />
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'serviceName',
+              label: 'Service',
+              accessor: (job) => job.serviceName || 'N/A',
+              render: (job) => (
+                <div>
+                  <div className="font-semibold text-slate-900">{job.serviceName || 'N/A'}</div>
+                  <div className="text-xs text-slate-500">
+                    Rs {Number(job.servicePrice || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'customerName',
+              label: 'Customer',
+              accessor: (job) => `${job.customerName || 'N/A'} ${job.customerPhone || ''}`.trim(),
+              render: (job) => (
+                <div>
+                  <div>{job.customerName || 'N/A'}</div>
+                  <div className="text-xs text-slate-500">{job.customerPhone}</div>
+                </div>
+              ),
+            },
+            {
+              key: 'technician',
+              label: 'Technician',
+              accessor: (job) => job.assignedTo?.fullName || '—',
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              accessor: (job) => STATUS_LABEL[job.status] || job.status,
+              render: (job) => (
+                <span className={`badge ${STATUS_BADGE[job.status] || 'badge-secondary'}`}>
+                  {STATUS_LABEL[job.status] || job.status}
+                </span>
+              ),
+            },
+            {
+              key: 'createdAt',
+              label: 'Assigned On',
+              accessor: (job) => fmtDate(job.createdAt),
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (job) => (
+                <div className="inline-flex gap-1.5">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => setViewJob(job)}
+                    title="View Details"
+                  >
+                    <FiEye size={14} />
+                  </button>
+                  {['pending', 'accepted'].includes(job.status) && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-icon btn-sm"
+                      onClick={() => openReassign(job)}
+                      title="Reassign"
+                    >
+                      <FiRepeat size={14} />
+                    </button>
+                  )}
+                  {job.status !== 'completed' && job.status !== 'cancelled' && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-icon btn-sm"
+                      onClick={() => handleCancel(job)}
+                      title="Cancel Job"
+                    >
+                      <FiXCircle size={14} />
+                    </button>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+          data={filteredJobs}
+          showGlobalSearch={false}
+          emptyMessage="No FSM job requests found"
+        />
+      )}
 
       {/* Assign lead to technician */}
       <Modal

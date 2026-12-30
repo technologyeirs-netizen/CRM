@@ -72,23 +72,65 @@ const mapExcelRowToProspect = (row) => {
 // @access  Private
 exports.getProspects = async (req, res) => {
   try {
-    const { stage, source, search, page = 1, limit = 10 } = req.query;
+    const {
+      stage,
+      source,
+      search,
+      serviceStatus,
+      assignedTeam,
+      assignedTo,
+      priority,
+      serviceType,
+      startDate,
+      endDate,
+      page = 1,
+      limit = 10,
+    } = req.query;
+
+    // Auto-flag overdue scheduled/pending service tasks whose scheduledDate has passed
+    await Prospect.updateMany(
+      {
+        isDeleted: false,
+        scheduledDate: { $lt: new Date(), $ne: null },
+        serviceStatus: { $in: ['scheduled', 'pending', 'assigned'] },
+        stage: { $nin: ['won', 'lost'] },
+      },
+      { $set: { serviceStatus: 'overdue' } }
+    );
+
     const query = { isDeleted: false };
 
     if (stage) query.stage = stage;
     if (source) query.source = source;
+    if (serviceStatus) query.serviceStatus = serviceStatus;
+    if (assignedTeam) query.assignedTeam = assignedTeam;
+    if (assignedTo) query.assignedTo = assignedTo;
+    if (priority) query.priority = priority;
+    if (serviceType) query.serviceType = { $regex: serviceType, $options: 'i' };
+    if (startDate || endDate) {
+      query.createdAt = {};
+      if (startDate) query.createdAt.$gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        query.createdAt.$lte = end;
+      }
+    }
     if (search) {
       query.$or = [
         { firstName: { $regex: search, $options: 'i' } },
         { lastName: { $regex: search, $options: 'i' } },
         { email: { $regex: search, $options: 'i' } },
+        { phone: { $regex: search, $options: 'i' } },
         { company: { $regex: search, $options: 'i' } },
+        { serviceType: { $regex: search, $options: 'i' } },
       ];
     }
 
     const total = await Prospect.countDocuments(query);
     const prospects = await Prospect.find(query)
-      .populate('assignedTo', 'name email')
+      .populate('assignedTo', 'name email role team')
+      .populate('assignedEmployee', 'name email role team')
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(Number(limit));
@@ -111,7 +153,22 @@ exports.getProspects = async (req, res) => {
 // @access  Private
 exports.createProspect = async (req, res) => {
   try {
-    const prospect = await Prospect.create({ ...req.body });
+    const payload = { ...req.body };
+    if (payload.stage === 'won') {
+      payload.closedAt = payload.closedAt || new Date();
+      if (!payload.serviceStatus || payload.serviceStatus === 'pending') {
+        payload.serviceStatus = 'completed';
+        payload.completedAt = payload.completedAt || new Date();
+      }
+    }
+    if (payload.serviceStatus === 'completed' && !payload.completedAt) {
+      payload.completedAt = new Date();
+    }
+    if (payload.assignedTo && !payload.serviceStatus) {
+      payload.serviceStatus = 'assigned';
+    }
+
+    const prospect = await Prospect.create(payload);
 
     logActivity({
       req,
@@ -134,13 +191,27 @@ exports.createProspect = async (req, res) => {
 exports.updateProspect = async (req, res) => {
   try {
     const oldProspect = await Prospect.findOne({ _id: req.params.id, isDeleted: false })
-      .populate('assignedTo', 'name email');
+      .populate('assignedTo', 'name email role team');
+
+    const payload = { ...req.body };
+    if (payload.stage === 'won' && oldProspect?.stage !== 'won') {
+      payload.closedAt = payload.closedAt || new Date();
+      if (!payload.serviceStatus) {
+        payload.serviceStatus = 'completed';
+        payload.completedAt = payload.completedAt || new Date();
+      }
+    }
+    if (payload.serviceStatus === 'completed' && !oldProspect?.completedAt) {
+      payload.completedAt = payload.completedAt || new Date();
+    }
 
     const prospect = await Prospect.findOneAndUpdate(
       { _id: req.params.id, isDeleted: false },
-      req.body,
+      payload,
       { new: true, runValidators: true }
-    ).populate('assignedTo', 'name email');
+    )
+      .populate('assignedTo', 'name email role team')
+      .populate('assignedEmployee', 'name email role team');
 
     if (!prospect) {
       return res.status(404).json({ success: false, message: 'Prospect not found' });
@@ -201,21 +272,43 @@ exports.deleteProspect = async (req, res) => {
 // @access  Private
 exports.getProspectStats = async (req, res) => {
   try {
-    const total = await Prospect.countDocuments({ isDeleted: false });
-    const qualified = await Prospect.countDocuments({ isDeleted: false, stage: 'qualified' });
-    const negotiation = await Prospect.countDocuments({ isDeleted: false, stage: 'negotiation' });
-    const won = await Prospect.countDocuments({ isDeleted: false, stage: 'won' });
-
-    const byStage = await Prospect.aggregate([
-      { $match: { isDeleted: false } },
-      { $group: { _id: '$stage', count: { $sum: 1 }, totalValue: { $sum: '$estimatedValue' } } },
-      { $sort: { count: -1 } },
+    const [total, qualified, negotiation, won, byStage, byServiceStatus] = await Promise.all([
+      Prospect.countDocuments({ isDeleted: false }),
+      Prospect.countDocuments({ isDeleted: false, stage: 'qualified' }),
+      Prospect.countDocuments({ isDeleted: false, stage: 'negotiation' }),
+      Prospect.countDocuments({ isDeleted: false, stage: 'won' }),
+      Prospect.aggregate([
+        { $match: { isDeleted: false } },
+        { $group: { _id: '$stage', count: { $sum: 1 }, totalValue: { $sum: '$estimatedValue' } } },
+        { $sort: { count: -1 } },
+      ]),
+      Prospect.aggregate([
+        { $match: { isDeleted: false } },
+        { $group: { _id: { $ifNull: ['$serviceStatus', 'pending'] }, count: { $sum: 1 } } },
+      ]),
     ]);
+
+    const statusMap = byServiceStatus.reduce((acc, row) => {
+      acc[row._id] = row.count;
+      return acc;
+    }, {});
 
     res.status(200).json({
       success: true,
-      stats: { total, qualified, negotiation, won },
+      stats: {
+        total,
+        qualified,
+        negotiation,
+        won,
+        scheduled: statusMap.scheduled || 0,
+        pending: statusMap.pending || 0,
+        overdue: statusMap.overdue || 0,
+        completed: statusMap.completed || 0,
+        assigned: statusMap.assigned || 0,
+        inProgress: statusMap.in_progress || 0,
+      },
       byStage,
+      byServiceStatus,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

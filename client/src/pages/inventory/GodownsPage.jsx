@@ -3,6 +3,7 @@ import { FiEdit2, FiPlus, FiSave, FiTrash2 } from "react-icons/fi";
 import toast from "react-hot-toast";
 import Spinner from "../../components/common/Spinner";
 import Modal from "../../components/common/Modal";
+import DataTable from "../../components/common/DataTable";
 import { godownService } from "../../services/godownService";
 
 const initialGodownForm = {
@@ -290,108 +291,71 @@ const GodownsPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-header">
-          <h3>Godowns</h3>
-
+      <DataTable
+        columns={[
+          {
+            key: "name",
+            label: "Name",
+            accessor: (g) => g.name || "",
+            render: (g) => <strong>{g.name}</strong>,
+          },
+          {
+            key: "streetAddress",
+            label: "Address",
+            accessor: (g) => g.streetAddress || "N/A",
+          },
+          {
+            key: "city",
+            label: "City",
+            accessor: (g) => g.city || "N/A",
+          },
+          {
+            key: "state",
+            label: "State",
+            accessor: (g) => g.state || "N/A",
+          },
+          {
+            key: "pincode",
+            label: "Pincode",
+            accessor: (g) => g.pincode || "N/A",
+          },
+          {
+            key: "actions",
+            label: "Actions",
+            filterable: false,
+            sortable: false,
+            align: "right",
+            render: (godown) => (
+              <div className="inline-flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-sm"
+                  onClick={() => openEditForm(godown)}
+                  title="Edit Godown"
+                >
+                  <FiEdit2 size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-icon btn-sm"
+                  onClick={() => deleteGodown(godown._id)}
+                  title="Delete Godown"
+                >
+                  <FiTrash2 size={14} />
+                </button>
+              </div>
+            ),
+          },
+        ]}
+        data={filteredGodowns}
+        emptyMessage="No godowns found"
+        showGlobalSearch={false}
+        toolbarExtra={
           <span className="badge badge-info">
-            {filteredGodowns.length} /{" "}
-            {godowns.length}
+            {filteredGodowns.length} / {godowns.length}
           </span>
-        </div>
-
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Address</th>
-                <th>City</th>
-                <th>State</th>
-                <th>Pincode</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredGodowns.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    style={{
-                      textAlign: "center",
-                      color: "#64748b",
-                    }}
-                  >
-                    No godowns found
-                  </td>
-                </tr>
-              ) : (
-                filteredGodowns.map(
-                  (godown) => (
-                    <tr key={godown._id}>
-                      <td>
-                        <strong>
-                          {godown.name}
-                        </strong>
-                      </td>
-
-                      <td>
-                        {godown.streetAddress ||
-                          "N/A"}
-                      </td>
-
-                      <td>
-                        {godown.city || "N/A"}
-                      </td>
-
-                      <td>
-                        {godown.state || "N/A"}
-                      </td>
-
-                      <td>
-                        {godown.pincode ||
-                          "N/A"}
-                      </td>
-
-                      <td>
-                        <div
-                          style={{
-                            display: "flex",
-                            gap: 8,
-                          }}
-                        >
-                          <button
-                            className="btn btn-secondary btn-icon btn-sm"
-                            onClick={() =>
-                              openEditForm(
-                                godown
-                              )
-                            }
-                          >
-                            <FiEdit2 size={14} />
-                          </button>
-
-                          <button
-                            className="btn btn-danger btn-icon btn-sm"
-                            onClick={() =>
-                              deleteGodown(
-                                godown._id
-                              )
-                            }
-                          >
-                            <FiTrash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                )
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        }
+      />
 
       <Modal
         isOpen={showModal}

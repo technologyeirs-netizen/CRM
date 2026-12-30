@@ -2,11 +2,16 @@ const WebsiteProduct = require("../models/Products");
 
 // ============================================
 // STOCK HELPER
-// direction = -1  => deduct stock (quotation converted from invoice)
-// direction =  1  => restore stock (converted quotation deleted)
+// direction = -1  => deduct stock (invoice created / quotation converted)
+// direction =  1  => restore stock (invoice deleted / converted quotation deleted)
+// Services never affect physical inventory stock.
 // ============================================
 const adjustProductStock = async (items = [], direction = -1) => {
   for (const it of items) {
+    if (it.itemType === "service" || it.itemRefModel === "WebsiteService") {
+      continue;
+    }
+
     const productId = it.itemId || it._id;
 
     if (!productId) continue;

@@ -120,16 +120,26 @@ function RoleRoute({ allow = [] }) {
 // Role sets reused across routes below, one per department module.
 const ROLES = {
   superAdminOnly: [],
-  sales: ["sales"],
+  sales: ["sales", "marketing"],
   account: ["account"],
-  service: ["service"],
+  service: ["service", "technical"],
   delivery: ["delivery"],
   hr: ["hr"],
   b2c: ["b2c"],
   website: ["website"],
   inventory: ["account", "b2c", "delivery"],
-  fsm: ["service", "delivery", "hr"],
-  anyTeam: ["account", "sales", "service", "delivery", "hr", "b2c", "website"],
+  fsm: ["service", "technical", "delivery", "hr"],
+  anyTeam: [
+    "account",
+    "sales",
+    "technical",
+    "marketing",
+    "service",
+    "delivery",
+    "hr",
+    "b2c",
+    "website",
+  ],
 };
 
 function App() {

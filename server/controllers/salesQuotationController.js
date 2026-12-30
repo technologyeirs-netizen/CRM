@@ -3,6 +3,7 @@ const SalesInvoice = require("../models/SalesInvoice");
 const SalesSetting = require("../models/SalesSetting");
 const { logActivity } = require("../utils/activityLogger");
 const { adjustProductStock } = require("../utils/stockHelper");
+const { normalizePrefix, formatLineItems } = require("../utils/billingHelper");
 
 // Fields whose changes are worth showing in the audit history
 // when a quotation is edited.
@@ -10,6 +11,10 @@ const QUOTATION_TRACKED_FIELDS = [
   "party.name",
   "fullQuotationNumber",
   "quotationDate",
+  "billingOption",
+  "pricingMode",
+  "referenceNumber",
+  "referredBy",
   "notes",
   "items",
   "globalDiscount",
@@ -28,39 +33,8 @@ const QUOTATION_TRACKED_FIELDS = [
 // below) - that is the only place this module reduces item quantity.
 // ============================================
 
-const buildFormattedItems = (quotationItems = []) =>
-  quotationItems.map((item) => {
-    const qty = Number(item.qty || 1);
-    const salesPrice = Number(item.salesPrice || 0);
-    const purchasePrice = Number(item.purchasePrice || 0);
-    const gstTaxRate = Number(item.gstTaxRate || item.tax || 0);
-    const discountPercent = Number(item.discountOnSalesPrice || 0);
-
-    const grossAmount = qty * salesPrice;
-    const discountAmount = (grossAmount * discountPercent) / 100;
-    const taxableAmount = grossAmount - discountAmount;
-    const taxAmount = (taxableAmount * gstTaxRate) / 100;
-    const finalAmount = taxableAmount + taxAmount;
-
-    return {
-      itemId: item._id || item.itemId || null,
-      name: item.name || "",
-      itemCode: item.itemCode || "",
-      hsnCode: item.hsnCode || item.hsn || "",
-      measuringUnit: item.measuringUnit || "",
-      qty,
-      salesPrice,
-      purchasePrice,
-      tax: gstTaxRate,
-      gstTaxRate,
-      discountOnSalesPrice: discountPercent,
-      grossAmount,
-      discountAmount,
-      taxableAmount,
-      taxAmount,
-      finalAmount,
-    };
-  });
+const buildFormattedItems = (quotationItems = [], options = {}) =>
+  formatLineItems(quotationItems, options);
 
 // ============================================
 // CREATE SALES QUOTATION
@@ -95,6 +69,14 @@ exports.createSalesQuotation = async (req, res) => {
       company = {},
       bankDetails = {},
       signature = {},
+
+      billingOption = "Standard Supply",
+      pricingMode = "without_tax",
+      referenceNumber = "",
+      referredBy = "",
+      referenceNotes = "",
+      showWatermark = true,
+      watermarkText = "",
     } = req.body;
 
     const formattedParty = {
@@ -111,7 +93,7 @@ exports.createSalesQuotation = async (req, res) => {
           : party?.address?.street || "",
     };
 
-    const formattedItems = buildFormattedItems(quotationItems);
+    const formattedItems = buildFormattedItems(quotationItems, { pricingMode });
 
     const salesSetting = await SalesSetting.findOne();
 
@@ -125,10 +107,12 @@ exports.createSalesQuotation = async (req, res) => {
     const preferences = salesSetting.quotationPreferences || {};
 
     const finalPrefix =
-      quotationPrefix ||
-      `${preferences.quotationPrefix || "ET/QT/"}${
-        preferences.financialYear || ""
-      }/`;
+      quotationPrefix !== undefined && String(quotationPrefix).trim() !== ""
+        ? normalizePrefix(quotationPrefix)
+        : normalizePrefix(
+            preferences.quotationPrefix || "ET/QT/",
+            preferences.financialYear
+          );
 
     const finalNumber =
       quotationNumber ||
@@ -137,6 +121,7 @@ exports.createSalesQuotation = async (req, res) => {
     const fullQuotationNumber = `${finalPrefix}${finalNumber}`;
 
     const quotation = await SalesQuotation.create({
+      createdBy: req.user?._id || null,
       party: formattedParty,
       items: formattedItems,
 
@@ -160,6 +145,14 @@ exports.createSalesQuotation = async (req, res) => {
       roundOffDifference,
 
       totalAmount,
+
+      billingOption,
+      pricingMode,
+      referenceNumber,
+      referredBy,
+      referenceNotes,
+      showWatermark,
+      watermarkText,
 
       status: "Open",
 
@@ -263,11 +256,20 @@ exports.getAllSalesQuotations = async (req, res) => {
     const filter = {};
     if (req.query.clientId) filter["party.clientId"] = req.query.clientId;
     if (req.query.status) filter.status = req.query.status;
+    if (req.query.search && String(req.query.search).trim()) {
+      const s = String(req.query.search).trim();
+      filter.$or = [
+        { fullQuotationNumber: { $regex: s, $options: "i" } },
+        { convertedInvoiceNumber: { $regex: s, $options: "i" } },
+        { referenceNumber: { $regex: s, $options: "i" } },
+        { "party.name": { $regex: s, $options: "i" } },
+      ];
+    }
 
     const [quotations, total] = await Promise.all([
       SalesQuotation.find(filter)
         .select(
-          "quotationDate fullQuotationNumber party.name party.clientId totalAmount status convertedInvoiceNumber createdAt"
+          "quotationDate quotationPrefix quotationNumber fullQuotationNumber party.name party.clientId totalAmount status convertedInvoiceId convertedInvoiceNumber convertedAt billingOption pricingMode referenceNumber referredBy createdAt"
         )
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -279,12 +281,20 @@ exports.getAllSalesQuotations = async (req, res) => {
     const formattedQuotations = quotations.map((q) => ({
       _id: q._id,
       date: q.quotationDate || null,
+      quotationPrefix: q.quotationPrefix || "",
+      serialNumber: q.quotationNumber || "",
       quotationNumber: q.fullQuotationNumber || "",
       partyName: q.party?.name || "",
       clientId: q.party?.clientId || null,
       amount: q.totalAmount || 0,
       status: q.status || "Open",
+      convertedInvoiceId: q.convertedInvoiceId || null,
       convertedInvoiceNumber: q.convertedInvoiceNumber || "",
+      convertedAt: q.convertedAt || null,
+      billingOption: q.billingOption || "Standard Supply",
+      pricingMode: q.pricingMode || "without_tax",
+      referenceNumber: q.referenceNumber || "",
+      referredBy: q.referredBy || "",
     }));
 
     return res.status(200).json({
@@ -382,9 +392,24 @@ exports.updateSalesQuotation = async (req, res) => {
       company,
       bankDetails,
       signature,
+
+      billingOption,
+      pricingMode,
+      referenceNumber,
+      referredBy,
+      referenceNotes,
+      showWatermark,
+      watermarkText,
     } = req.body;
 
-    const formattedItems = buildFormattedItems(quotationItems);
+    const formattedItems = buildFormattedItems(quotationItems, {
+      pricingMode: pricingMode || oldQuotation.pricingMode || "without_tax",
+    });
+
+    const cleanPrefix =
+      quotationPrefix !== undefined && String(quotationPrefix).trim() !== ""
+        ? normalizePrefix(quotationPrefix)
+        : oldQuotation.quotationPrefix;
 
     const quotation = await SalesQuotation.findByIdAndUpdate(
       req.params.id,
@@ -403,9 +428,9 @@ exports.updateSalesQuotation = async (req, res) => {
 
         items: formattedItems,
 
-        quotationPrefix,
+        quotationPrefix: cleanPrefix,
         quotationNumber,
-        fullQuotationNumber: `${quotationPrefix}${quotationNumber}`,
+        fullQuotationNumber: `${cleanPrefix}${quotationNumber}`,
         quotationDate,
 
         notes,
@@ -427,6 +452,14 @@ exports.updateSalesQuotation = async (req, res) => {
         company,
         bankDetails,
         signature,
+
+        ...(billingOption !== undefined ? { billingOption } : {}),
+        ...(pricingMode !== undefined ? { pricingMode } : {}),
+        ...(referenceNumber !== undefined ? { referenceNumber } : {}),
+        ...(referredBy !== undefined ? { referredBy } : {}),
+        ...(referenceNotes !== undefined ? { referenceNotes } : {}),
+        ...(showWatermark !== undefined ? { showWatermark } : {}),
+        ...(watermarkText !== undefined ? { watermarkText } : {}),
       },
       { new: true, runValidators: true }
     );
@@ -543,26 +576,69 @@ exports.convertQuotationToInvoice = async (req, res) => {
 
     const preferences = salesSetting.invoicePreferences || {};
 
-    const finalPrefix =
-      req.body?.invoicePrefix ||
-      `${preferences.invoicePrefix || ""}${preferences.financialYear || ""}/`;
-
-    const finalNumber =
-      req.body?.invoiceNumber ||
+    // Extract the quotation's exact serial number (e.g. "0006" from "ET/QT//0006")
+    // so the converted invoice retains the SAME serial number.
+    const qtSerialMatch = String(quotation.fullQuotationNumber || "").match(/(\d+)$/);
+    const quotationSerial =
+      String(quotation.quotationNumber || "").trim() ||
+      (qtSerialMatch ? qtSerialMatch[1] : "") ||
       String(preferences.currentInvoiceNumber || 1).padStart(4, "0");
 
-    const fullInvoiceNumber = `${finalPrefix}${finalNumber}`;
+    const finalPrefix = req.body?.invoicePrefix
+      ? normalizePrefix(req.body.invoicePrefix)
+      : normalizePrefix(preferences.invoicePrefix, preferences.financialYear);
+
+    const finalNumber = req.body?.invoiceNumber
+      ? String(req.body.invoiceNumber).trim()
+      : quotationSerial;
+
+    let fullInvoiceNumber = `${finalPrefix}${finalNumber}`;
+
+    // If an unrelated legacy invoice already occupies that exact string,
+    // disambiguate cleanly while still preserving the quotation's serial number.
+    const existingCollision = await SalesInvoice.findOne({ fullInvoiceNumber }).select("_id").lean();
+    if (existingCollision) {
+      const qtCandidate = `${finalPrefix}${finalNumber}-QT`;
+      const qtCollision = await SalesInvoice.findOne({ fullInvoiceNumber: qtCandidate }).select("_id").lean();
+      fullInvoiceNumber = qtCollision
+        ? `${finalPrefix}${finalNumber}-${String(quotation._id).slice(-4).toUpperCase()}`
+        : qtCandidate;
+    }
+
+    const paymentTermsDays = Number(preferences.defaultPaymentTerms || 0);
+    const invDate = req.body?.invoiceDate ? new Date(req.body.invoiceDate) : new Date();
+    const dueDate = req.body?.dueDate
+      ? new Date(req.body.dueDate)
+      : paymentTermsDays > 0
+      ? new Date(invDate.getTime() + paymentTermsDays * 86400000)
+      : invDate;
 
     const invoice = await SalesInvoice.create({
+      createdBy: req.user?._id || quotation.createdBy || null,
       party: quotation.party,
       items: quotation.items,
 
       invoicePrefix: finalPrefix,
       invoiceNumber: finalNumber,
       fullInvoiceNumber,
-      invoiceDate: req.body?.invoiceDate || new Date(),
+      invoiceDate: invDate,
 
-      paymentTerms: preferences.defaultPaymentTerms || 0,
+      paymentTerms: paymentTermsDays,
+      dueDate,
+
+      // Preserve exact quotation relationship and reference (e.g. ET/QT/0006)
+      quotationId: quotation._id,
+      quotationPrefix: quotation.quotationPrefix,
+      quotationNumber: quotationSerial,
+      quotationReference: quotation.fullQuotationNumber,
+
+      billingOption: quotation.billingOption || "Standard Supply",
+      pricingMode: quotation.pricingMode || "without_tax",
+      referenceNumber: quotation.referenceNumber || quotation.fullQuotationNumber,
+      referredBy: quotation.referredBy || "",
+      referenceNotes: quotation.referenceNotes || "",
+      showWatermark: quotation.showWatermark !== undefined ? quotation.showWatermark : true,
+      watermarkText: quotation.watermarkText || "",
 
       notes: quotation.notes,
       termsAndConditions:
@@ -596,22 +672,24 @@ exports.convertQuotationToInvoice = async (req, res) => {
     // =========================
     // DEDUCT STOCK
     // This is the only place a sales-quotation-related flow
-    // reduces product quantity.
+    // reduces product quantity (services are skipped automatically).
     // =========================
     await adjustProductStock(quotation.items, -1);
 
+    // Keep quotation's own serial number & prefix unchanged!
     quotation.status = "Converted";
     quotation.convertedInvoiceId = invoice._id;
     quotation.convertedInvoiceNumber = invoice.fullInvoiceNumber;
+    quotation.convertedAt = new Date();
     await quotation.save();
 
+    // Only advance currentInvoiceNumber if the saved number matches or exceeds it
     const currentNumber = Number(preferences.currentInvoiceNumber || 1);
-    const savedNumber = Number(finalNumber);
-
-    if (savedNumber >= currentNumber) {
+    const savedNumeric = Number(finalNumber);
+    if (Number.isFinite(savedNumeric) && savedNumeric >= currentNumber) {
       await SalesSetting.findByIdAndUpdate(salesSetting._id, {
         $set: {
-          "invoicePreferences.currentInvoiceNumber": savedNumber + 1,
+          "invoicePreferences.currentInvoiceNumber": savedNumeric + 1,
         },
       });
     }
@@ -623,6 +701,29 @@ exports.convertQuotationToInvoice = async (req, res) => {
       documentNumber: invoice.fullInvoiceNumber,
       partyName: invoice.party?.name || "",
       action: "Create",
+      changes: [
+        {
+          field: "quotationReference",
+          from: "",
+          to: quotation.fullQuotationNumber,
+        },
+      ],
+    });
+
+    logActivity({
+      req,
+      documentType: "Quotation",
+      documentId: quotation._id,
+      documentNumber: quotation.fullQuotationNumber,
+      partyName: quotation.party?.name || "",
+      action: "Edited",
+      changes: [
+        {
+          field: "convertedInvoiceNumber",
+          from: "",
+          to: invoice.fullInvoiceNumber,
+        },
+      ],
     });
 
     return res.status(201).json({

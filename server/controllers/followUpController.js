@@ -26,7 +26,18 @@ const clientDisplayName = (client) => {
 // @access  Private
 exports.getFollowUps = async (req, res) => {
   try {
-    const { status, label, priority, assignedTo, clientId, page = 1, limit = 10 } = req.query;
+    const {
+      status,
+      label,
+      priority,
+      assignedTo,
+      clientId,
+      search,
+      startDate,
+      endDate,
+      page = 1,
+      limit = 10,
+    } = req.query;
     const query = { isDeleted: false };
 
     if (status) query.status = status;
@@ -34,6 +45,22 @@ exports.getFollowUps = async (req, res) => {
     if (priority) query.priority = priority;
     if (assignedTo) query.assignedTo = assignedTo;
     if (clientId) query.client = clientId;
+    if (search && String(search).trim()) {
+      query.$or = [
+        { title: { $regex: String(search).trim(), $options: 'i' } },
+        { description: { $regex: String(search).trim(), $options: 'i' } },
+        { outcome: { $regex: String(search).trim(), $options: 'i' } },
+      ];
+    }
+    if (startDate || endDate) {
+      query.scheduledDate = {};
+      if (startDate) query.scheduledDate.$gte = new Date(startDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        query.scheduledDate.$lte = end;
+      }
+    }
 
     // Auto-flag overdue follow-ups
     await FollowUp.updateMany(
@@ -44,8 +71,8 @@ exports.getFollowUps = async (req, res) => {
     const total = await FollowUp.countDocuments(query);
     const followUps = await FollowUp.find(query)
       .populate('client', 'firstName lastName email phone company')
-      .populate('scheduledBy', 'name email')
-      .populate('assignedTo', 'name email')
+      .populate('scheduledBy', 'name email role team')
+      .populate('assignedTo', 'name email role team')
       .sort({ scheduledDate: 1 })
       .skip((page - 1) * limit)
       .limit(Number(limit));
@@ -196,9 +223,16 @@ exports.deleteFollowUp = async (req, res) => {
 // @access  Private
 exports.getFollowUpStats = async (req, res) => {
   try {
+    await FollowUp.updateMany(
+      { status: 'scheduled', scheduledDate: { $lt: new Date() }, isDeleted: false },
+      { status: 'overdue' }
+    );
+
+    const total = await FollowUp.countDocuments({ isDeleted: false });
     const scheduled = await FollowUp.countDocuments({ status: 'scheduled', isDeleted: false });
     const overdue = await FollowUp.countDocuments({ status: 'overdue', isDeleted: false });
     const completed = await FollowUp.countDocuments({ status: 'completed', isDeleted: false });
+    const inProgress = await FollowUp.countDocuments({ status: 'in-progress', isDeleted: false });
     const pending = await FollowUp.countDocuments({ label: 'Pending Response', isDeleted: false, status: { $nin: ['completed', 'cancelled'] } });
     const paymentDue = await FollowUp.countDocuments({ label: 'Payment Due', isDeleted: false, status: { $nin: ['completed', 'cancelled'] } });
 
@@ -222,7 +256,7 @@ exports.getFollowUpStats = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      stats: { scheduled, overdue, completed, pending, paymentDue },
+      stats: { total, scheduled, overdue, completed, inProgress, pending, paymentDue },
       byLabel,
       upcomingToday,
     });

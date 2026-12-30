@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import StatusBadge from '../components/common/StatusBadge';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { b2cOrderService } from '../services/b2cOrderService';
 
 const statusOptions = ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
@@ -93,93 +94,123 @@ const B2COrdersPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading orders..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Items</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Payment</th>
-                  <th>Date</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.length ? orders.map((order) => (
-                  <tr key={order._id}>
-                    <td>
-                      <div>{order.shippingAddress?.fullName || 'N/A'}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {order.customerEmail || order.customerPhone || 'N/A'}
-                      </div>
-                    </td>
-                    <td>{Array.isArray(order.items) ? order.items.length : 0}</td>
-                    <td style={{ fontWeight: 600 }}>Rs {Number(order.totalPrice || 0).toLocaleString()}</td>
-                    <td>
-                      <select
-                        className="form-control"
-                        style={{ maxWidth: 140 }}
-                        value={order.status}
-                        onChange={(e) => handleStatusChange(order, e.target.value)}
-                      >
-                        {statusOptions.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td><StatusBadge value={String(order.paymentStatus || '').toLowerCase()} /></td>
-                    <td>{order.orderDate ? format(new Date(order.orderDate), 'dd MMM yyyy, hh:mm a') : 'N/A'}</td>
-                    <td>
-                      <button className="btn btn-secondary btn-icon btn-sm" onClick={() => setViewOrder(order)} title="View details">
-                        <FiEye size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={7}>
-                      <div className="empty-state">
-                        <h3>No orders found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'customer',
+              label: 'Customer',
+              accessor: (o) =>
+                `${o.shippingAddress?.fullName || 'N/A'} ${o.customerEmail || o.customerPhone || ''}`.trim(),
+              render: (order) => (
+                <div>
+                  <div className="font-medium text-slate-900">
+                    {order.shippingAddress?.fullName || 'N/A'}
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    {order.customerEmail || order.customerPhone || 'N/A'}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'itemsCount',
+              label: 'Items',
+              accessor: (o) => (Array.isArray(o.items) ? o.items.length : 0),
+            },
+            {
+              key: 'totalPrice',
+              label: 'Total',
+              accessor: (o) => Number(o.totalPrice || 0),
+              render: (o) => (
+                <span className="font-semibold tabular-nums">
+                  Rs {Number(o.totalPrice || 0).toLocaleString('en-IN')}
+                </span>
+              ),
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              accessor: (o) => o.status || '',
+              render: (order) => (
+                <select
+                  className="form-control"
+                  style={{ maxWidth: 140 }}
+                  value={order.status}
+                  onChange={(e) => handleStatusChange(order, e.target.value)}
+                >
+                  {statusOptions.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              ),
+            },
+            {
+              key: 'paymentStatus',
+              label: 'Payment',
+              accessor: (o) => o.paymentStatus || '',
+              render: (order) => (
+                <StatusBadge value={String(order.paymentStatus || '').toLowerCase()} />
+              ),
+            },
+            {
+              key: 'orderDate',
+              label: 'Date',
+              accessor: (o) =>
+                o.orderDate ? format(new Date(o.orderDate), 'dd MMM yyyy, hh:mm a') : 'N/A',
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (order) => (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-icon btn-sm"
+                  onClick={() => setViewOrder(order)}
+                  title="View details"
+                >
+                  <FiEye size={14} />
+                </button>
+              ),
+            },
+          ]}
+          data={orders}
+          showGlobalSearch={false}
+          emptyMessage="No orders found"
+        />
+      )}
 
       <Modal isOpen={!!viewOrder} onClose={() => setViewOrder(null)} title="Order Details" size="lg">
         {viewOrder && (
-          <div>
+          <div className="space-y-3">
             <p><strong>Customer:</strong> {viewOrder.shippingAddress?.fullName} — {viewOrder.customerPhone}</p>
             <p><strong>Address:</strong> {[viewOrder.shippingAddress?.address, viewOrder.shippingAddress?.city, viewOrder.shippingAddress?.state, viewOrder.shippingAddress?.zipCode].filter(Boolean).join(', ')}</p>
             <p><strong>Payment:</strong> {viewOrder.paymentMethod} — {viewOrder.paymentStatus}</p>
             {viewOrder.refundInfo?.status && viewOrder.refundInfo.status !== 'None' && (
               <p><strong>Refund:</strong> {viewOrder.refundInfo.status} (manage the actual refund from the website admin panel)</p>
             )}
-            <div className="table-wrapper" style={{ marginTop: 12 }}>
-              <table>
-                <thead>
-                  <tr><th>Product</th><th>Qty</th><th>Price</th></tr>
-                </thead>
-                <tbody>
-                  {(viewOrder.items || []).map((item, idx) => (
-                    <tr key={idx}>
-                      <td>{item.productName}</td>
-                      <td>{item.quantity}</td>
-                      <td>Rs {Number(item.price || 0).toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 mt-3">
+              <div className="grid grid-cols-12 px-4 py-2 bg-slate-50 text-xs font-bold uppercase text-slate-500">
+                <span className="col-span-7">Product</span>
+                <span className="col-span-2 text-center">Qty</span>
+                <span className="col-span-3 text-right">Price</span>
+              </div>
+              {(viewOrder.items || []).map((item, idx) => (
+                <div key={idx} className="grid grid-cols-12 px-4 py-2.5 text-sm">
+                  <span className="col-span-7 font-medium text-slate-800">{item.productName}</span>
+                  <span className="col-span-2 text-center">{item.quantity}</span>
+                  <span className="col-span-3 text-right font-semibold tabular-nums">
+                    Rs {Number(item.price || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         )}

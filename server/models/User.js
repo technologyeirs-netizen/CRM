@@ -38,6 +38,8 @@ const UserSchema = new mongoose.Schema(
         'superadmin',
         'account',
         'sales',
+        'technical',
+        'marketing',
         'service',
         'delivery',
         'hr',
@@ -47,6 +49,21 @@ const UserSchema = new mongoose.Schema(
         'employee',
       ],
       default: 'employee',
+    },
+    team: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    referenceName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    referencePhone: {
+      type: String,
+      trim: true,
+      default: '',
     },
     isAdmin: {
       type: Boolean,

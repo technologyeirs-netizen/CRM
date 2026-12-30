@@ -117,6 +117,19 @@ export default function SalesSettingPage() {
 
       },
 
+      watermarkPreferences: {
+        enabled: true,
+        defaultText: "EIRS TECHNOLOGY",
+        useStatusBased: true,
+        opacity: 0.08,
+      },
+
+      billingPreferences: {
+        defaultBillingOption: "Standard Supply",
+        defaultPricingMode: "without_tax",
+        defaultMeasuringUnit: "PCS",
+      },
+
       termsAndConditions: {
         salesInvoice: "",
 
@@ -185,6 +198,14 @@ export default function SalesSettingPage() {
         quotationPreferences: {
           ...prev.quotationPreferences,
           ...(res.data.setting.quotationPreferences || {}),
+        },
+        watermarkPreferences: {
+          ...prev.watermarkPreferences,
+          ...(res.data.setting.watermarkPreferences || {}),
+        },
+        billingPreferences: {
+          ...prev.billingPreferences,
+          ...(res.data.setting.billingPreferences || {}),
         },
 
       }));
@@ -276,6 +297,82 @@ export default function SalesSettingPage() {
               settings={settings}
               setSettings={setSettings}
           />
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
+            <div>
+              <h2 className="text-lg font-bold text-slate-800">
+                Watermark & Billing Defaults
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Configure default document watermark and billing options for Invoices & Quotations.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+              <div className="flex items-center gap-2.5 border border-slate-200 rounded-xl p-3">
+                <input
+                  type="checkbox"
+                  checked={settings.watermarkPreferences?.enabled !== false}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      watermarkPreferences: {
+                        ...prev.watermarkPreferences,
+                        enabled: e.target.checked,
+                      },
+                    }))
+                  }
+                  className="rounded text-indigo-600"
+                />
+                <span className="font-medium text-slate-700">
+                  Enable Document Watermark
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Default Watermark Text
+                </label>
+                <input
+                  type="text"
+                  value={settings.watermarkPreferences?.defaultText || ""}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      watermarkPreferences: {
+                        ...prev.watermarkPreferences,
+                        defaultText: e.target.value,
+                      },
+                    }))
+                  }
+                  placeholder="EIRS TECHNOLOGY"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Default Billing Option
+                </label>
+                <select
+                  value={settings.billingPreferences?.defaultBillingOption || "Standard Supply"}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      billingPreferences: {
+                        ...prev.billingPreferences,
+                        defaultBillingOption: e.target.value,
+                      },
+                    }))
+                  }
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white outline-none"
+                >
+                  <option value="Standard Supply">Standard Supply</option>
+                  <option value="Pump Plate">Pump Plate</option>
+                  <option value="Service & Installation">Service & Installation</option>
+                </select>
+              </div>
+            </div>
+          </div>
         <TermsConditionSection
           settings={settings}
           setSettings={setSettings}

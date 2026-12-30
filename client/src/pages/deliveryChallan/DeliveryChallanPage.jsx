@@ -19,6 +19,7 @@ import {
 import { toast } from "react-hot-toast";
 
 import { deliveryChallanService } from "../../services/deliveryChallanService";
+import DataTable from "../../components/common/DataTable";
 
 export default function DeliveryChallanPage() {
   const navigate = useNavigate();
@@ -446,251 +447,111 @@ export default function DeliveryChallanPage() {
     </div>
 
     {/* Delivery Challan Table */}
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-visible">
-      <table className="w-full text-left border-collapse">
-        <thead>
-          <tr className="bg-[#f1f3f5] text-gray-600 text-xs font-semibold uppercase border-b border-gray-200">
-            <th className="py-3 px-4">
-              Date
-            </th>
-
-            <th className="py-3 px-4">
-              Delivery Challan Number
-            </th>
-
-            <th className="py-3 px-4">
-              Party Name
-            </th>
-
-            <th className="py-3 px-4">
-              Amount
-            </th>
-
-            <th className="py-3 px-4">
-              Status
-            </th>
-
-            <th className="py-3 px-4 w-12"></th>
-          </tr>
-        </thead>
-
-        <tbody className="text-sm text-gray-700 divide-y divide-gray-100">
-          {loading ? (
-            <tr>
-              <td
-                colSpan={6}
-                className="py-10 text-center text-gray-500"
+    <DataTable
+      columns={[
+        {
+          key: "date",
+          label: "Date",
+          accessor: (r) => formatDate(r.date),
+          render: (r) => (
+            <span className="text-gray-500">{formatDate(r.date)}</span>
+          ),
+        },
+        {
+          key: "challanNumber",
+          label: "Delivery Challan Number",
+          accessor: (r) => r.challanNumber || "",
+          render: (r) => (
+            <span className="font-medium text-indigo-700">
+              {r.challanNumber}
+            </span>
+          ),
+        },
+        {
+          key: "partyName",
+          label: "Party Name",
+          accessor: (r) => r.partyName || "—",
+          render: (r) => (
+            <span className="font-medium text-gray-800">{r.partyName}</span>
+          ),
+        },
+        {
+          key: "amount",
+          label: "Amount",
+          accessor: (r) => Number(r.amount || 0),
+          render: (r) => (
+            <span className="font-semibold text-gray-800 tabular-nums">
+              ₹ {Number(r.amount || 0).toLocaleString("en-IN")}
+            </span>
+          ),
+        },
+        {
+          key: "status",
+          label: "Status",
+          accessor: (r) => r.status || "",
+          render: (deliveryChallan) => (
+            <span
+              className={`px-2.5 py-1 rounded text-xs font-semibold ${
+                deliveryChallan.status === "Closed"
+                  ? "bg-green-50 text-green-700 border border-green-200"
+                  : "bg-yellow-50 text-yellow-700 border border-yellow-200"
+              }`}
+            >
+              {deliveryChallan.status}
+            </span>
+          ),
+        },
+        {
+          key: "actions",
+          label: "Actions",
+          filterable: false,
+          sortable: false,
+          align: "right",
+          render: (deliveryChallan) => (
+            <div
+              className="inline-flex items-center gap-1.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => handleViewDeliveryChallan(deliveryChallan._id)}
+                className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:text-indigo-700"
+                title="View Challan"
               >
-                Loading delivery
-                challans...
-              </td>
-            </tr>
-          ) : deliveryChallans.length ===
-            0 ? (
-            <tr>
-              <td
-                colSpan={6}
-                className="py-10 text-center text-gray-400"
+                <FileText size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleEditDeliveryChallan(deliveryChallan._id)}
+                className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:text-indigo-700"
+                title="Edit Challan"
               >
-                No delivery
-                challans found
-              </td>
-            </tr>
-          ) : (
-            deliveryChallans.map(
-              (
-                deliveryChallan,
-                index
-              ) => (
-                <tr
-                  key={
-                    deliveryChallan._id
-                  }
-                  onClick={() =>
-                    handleViewDeliveryChallan(
-                      deliveryChallan._id
-                    )
-                  }
-                  className={`hover:bg-gray-50 transition-colors cursor-pointer ${
-                    activeMenuIndex ===
-                    index
-                      ? "bg-slate-50"
-                      : ""
-                  }`}
-                >
-                  <td className="py-4 px-4 text-gray-500">
-                    {formatDate(
-                      deliveryChallan.date
-                    )}
-                  </td>
-
-                  <td className="py-4 px-4 font-medium text-gray-700">
-                    {
-                      deliveryChallan.challanNumber
-                    }
-                  </td>
-
-                  <td className="py-4 px-4 font-medium text-gray-800">
-                    {
-                      deliveryChallan
-                        .partyName
-                    }
-                  </td>
-
-                  <td className="py-4 px-4 font-semibold text-gray-800">
-                    ₹{" "}
-                    {Number(
-                      deliveryChallan.amount ||
-                        0
-                    ).toLocaleString(
-                      "en-IN"
-                    )}
-                  </td>
-
-                  <td className="py-4 px-4">
-                    <span
-                      className={`px-2.5 py-1 rounded text-xs font-semibold ${
-                        deliveryChallan.status ===
-                        "Closed"
-                          ? "bg-green-50 text-green-700 border border-green-200"
-                          : "bg-yellow-50 text-yellow-700 border border-yellow-200"
-                      }`}
-                    >
-                      {
-                        deliveryChallan.status
-                      }
-                    </span>
-                  </td>
-
-                  <td className="py-4 px-4 text-right relative">
-                    <button
-                      onClick={(
-                        e
-                      ) => {
-                        e.stopPropagation();
-                        toggleActionMenu(
-                          index,
-                          e
-                        );
-                      }}
-                      className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100"
-                    >
-                      <MoreVertical
-                        size={16}
-                      />
-                    </button>
-
-                    {activeMenuIndex ===
-                      index && (
-                      <div className="absolute right-12 top-2 w-44 bg-white border border-gray-200 rounded-xl shadow-xl z-50 py-1">
-                        <button
-                          onClick={(
-                            e
-                          ) => {
-                            e.stopPropagation();
-
-                            handleViewDeliveryChallan(
-                              deliveryChallan._id
-                            );
-
-                            setActiveMenuIndex(
-                              null
-                            );
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          <FileText
-                            size={16}
-                          />
-                          View
-                        </button>
-
-                        <button
-                          onClick={(
-                            e
-                          ) => {
-                            e.stopPropagation();
-
-                            handleEditDeliveryChallan(
-                              deliveryChallan._id
-                            );
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          <Edit
-                            size={16}
-                          />
-                          Edit
-                        </button>
-
-                        <button
-                          onClick={(
-                            e
-                          ) => {
-                            e.stopPropagation();
-
-                            handleDeleteDeliveryChallan(
-                              deliveryChallan._id
-                            );
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2
-                            size={16}
-                            className="text-red-500"
-                          />
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              )
-            )
-          )}
-        </tbody>
-      </table>
-
-      {/* Pagination */}
-      <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100">
-        <p className="text-sm text-gray-500">
-          Page {page} of{" "}
-          {totalPages}
-        </p>
-
-        <div className="flex items-center gap-2">
-          <button
-            disabled={page === 1}
-            onClick={() =>
-              setPage(page - 1)
-            }
-            className={`px-4 py-2 rounded-lg border text-sm ${
-              page === 1
-                ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                : "bg-white hover:bg-gray-50"
-            }`}
-          >
-            Previous
-          </button>
-
-          <button
-            disabled={
-              page === totalPages
-            }
-            onClick={() =>
-              setPage(page + 1)
-            }
-            className={`px-4 py-2 rounded-lg border text-sm ${
-              page === totalPages
-                ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                : "bg-white hover:bg-gray-50"
-            }`}
-          >
-            Next
-          </button>
-        </div>
-      </div>
-    </div>
+                <Edit size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteDeliveryChallan(deliveryChallan._id)}
+                className="p-1.5 rounded-lg border border-gray-200 text-red-500 hover:bg-red-50"
+                title="Delete Challan"
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          ),
+        },
+      ]}
+      data={deliveryChallans}
+      loading={loading}
+      emptyMessage="No delivery challans found"
+      onRowClick={(dc) => handleViewDeliveryChallan(dc._id)}
+      searchPlaceholder="Search challan number, party name, status..."
+      serverPagination={{
+        page,
+        totalPages,
+        total: deliveryChallans.length < limit && page === 1 ? deliveryChallans.length : totalPages * limit,
+        onPageChange: setPage,
+      }}
+    />
 
     {/* Floating Bottom Help Icon */}
     <div className="absolute bottom-6 right-6">

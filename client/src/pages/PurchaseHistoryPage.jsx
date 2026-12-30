@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import Modal from '../components/common/Modal';
 import Spinner from '../components/common/Spinner';
 import StatusBadge from '../components/common/StatusBadge';
+import DataTable from '../components/common/DataTable';
 import { clientService } from '../services/clientService';
 
 const defaultPurchase = {
@@ -198,69 +199,97 @@ const PurchaseHistoryPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading purchase history..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Company</th>
-                  <th>Product</th>
-                  <th>Amount</th>
-                  <th>Invoice</th>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Notes</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {purchases.length ? purchases.map((item) => (
-                  <tr key={item.id}>
-                    <td style={{ fontWeight: 600 }}>{item.clientName}</td>
-                    <td>{item.company}</td>
-                    <td>{item.product}</td>
-                    <td style={{ fontWeight: 600 }}>Rs {item.amount.toLocaleString()}</td>
-                    <td>{item.invoiceNumber}</td>
-                    <td>{item.date ? format(new Date(item.date), 'dd MMM yyyy') : 'N/A'}</td>
-                    <td>
-                      <select
-                        className="form-control"
-                        style={{ minWidth: 100, padding: '4px 8px', fontSize: '0.875rem' }}
-                        value={item.status}
-                        onChange={(e) => handleStatusChange(item.id, e.target.value)}
-                        disabled={updatingStatus === item.id}
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="completed">Completed</option>
-                        <option value="refunded">Refunded</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
-                    </td>
-                    <td>{item.notes || 'N/A'}</td>
-                    <td>
-                      <Link className="btn btn-secondary btn-icon btn-sm" to={`/clients/${item.clientId}`} title="Open customer profile">
-                        <FiEye size={14} />
-                      </Link>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={9}>
-                      <div className="empty-state">
-                        <h3>No purchases found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'clientName',
+              label: 'Customer',
+              accessor: (item) => item.clientName || '',
+              render: (item) => <span className="font-semibold">{item.clientName}</span>,
+            },
+            {
+              key: 'company',
+              label: 'Company',
+              accessor: (item) => item.company || '—',
+            },
+            {
+              key: 'product',
+              label: 'Product',
+              accessor: (item) => item.product || '',
+            },
+            {
+              key: 'amount',
+              label: 'Amount',
+              accessor: (item) => Number(item.amount || 0),
+              render: (item) => (
+                <span className="font-semibold tabular-nums">
+                  Rs {Number(item.amount || 0).toLocaleString('en-IN')}
+                </span>
+              ),
+            },
+            {
+              key: 'invoiceNumber',
+              label: 'Invoice',
+              accessor: (item) => item.invoiceNumber || '—',
+            },
+            {
+              key: 'date',
+              label: 'Date',
+              accessor: (item) =>
+                item.date ? format(new Date(item.date), 'dd MMM yyyy') : 'N/A',
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              accessor: (item) => item.status || '',
+              render: (item) => (
+                <select
+                  className="form-control"
+                  style={{ minWidth: 110, padding: '4px 8px', fontSize: '0.875rem' }}
+                  value={item.status}
+                  onChange={(e) => handleStatusChange(item.id, e.target.value)}
+                  disabled={updatingStatus === item.id}
+                >
+                  <option value="pending">Pending</option>
+                  <option value="completed">Completed</option>
+                  <option value="refunded">Refunded</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              ),
+            },
+            {
+              key: 'notes',
+              label: 'Notes',
+              accessor: (item) => item.notes || 'N/A',
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (item) => (
+                <Link
+                  className="btn btn-secondary btn-icon btn-sm"
+                  to={`/clients/${item.clientId}`}
+                  title="Open customer profile"
+                >
+                  <FiEye size={14} />
+                </Link>
+              ),
+            },
+          ]}
+          data={purchases}
+          emptyMessage="No purchases found"
+          showGlobalSearch={false}
+          rowKey={(row, i) => row.id || i}
+        />
+      )}
 
       <Modal
         isOpen={showModal}

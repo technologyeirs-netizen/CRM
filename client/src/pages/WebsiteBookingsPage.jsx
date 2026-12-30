@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { websiteSyncService } from '../services/websiteSyncService';
 
 const initialForm = {
@@ -137,62 +138,91 @@ const WebsiteBookingsPage = () => {
         </div>
       </div>
 
-      <div className="card">
-        {loading ? (
+      {loading ? (
+        <div className="card">
           <Spinner text="Loading website bookings..." />
-        ) : (
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Service</th>
-                  <th>Customer</th>
-                  <th>Phone</th>
-                  <th>Email</th>
-                  <th>Preferred Date</th>
-                  <th>Address</th>
-                  <th>Booked At</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bookings.length ? bookings.map((booking) => (
-                  <tr key={booking._id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{booking.serviceName || 'N/A'}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Rs {Number(booking.servicePrice || 0).toLocaleString()}</div>
-                    </td>
-                    <td>{booking.customerName || 'N/A'}</td>
-                    <td>{booking.phoneNumber || 'N/A'}</td>
-                    <td>{booking.email || 'N/A'}</td>
-                    <td>{booking.preferredDate ? format(new Date(booking.preferredDate), 'dd MMM yyyy') : 'N/A'}</td>
-                    <td>{booking.address || 'N/A'}</td>
-                    <td>{booking.createdAt ? format(new Date(booking.createdAt), 'dd MMM yyyy, hh:mm a') : 'N/A'}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(booking)} title="Edit">
-                          <FiEdit2 size={14} />
-                        </button>
-                        <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(booking._id, booking.serviceName)} title="Delete">
-                          <FiTrash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )) : (
-                  <tr>
-                    <td colSpan={8}>
-                      <div className="empty-state">
-                        <h3>No website bookings found</h3>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: 'serviceName',
+              label: 'Service',
+              accessor: (b) => b.serviceName || 'N/A',
+              render: (booking) => (
+                <div>
+                  <div className="font-semibold text-slate-900">{booking.serviceName || 'N/A'}</div>
+                  <div className="text-xs text-slate-500">
+                    Rs {Number(booking.servicePrice || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'customerName',
+              label: 'Customer',
+              accessor: (b) => b.customerName || 'N/A',
+            },
+            {
+              key: 'phoneNumber',
+              label: 'Phone',
+              accessor: (b) => b.phoneNumber || 'N/A',
+            },
+            {
+              key: 'email',
+              label: 'Email',
+              accessor: (b) => b.email || 'N/A',
+            },
+            {
+              key: 'preferredDate',
+              label: 'Preferred Date',
+              accessor: (b) =>
+                b.preferredDate ? format(new Date(b.preferredDate), 'dd MMM yyyy') : 'N/A',
+            },
+            {
+              key: 'address',
+              label: 'Address',
+              accessor: (b) => b.address || 'N/A',
+            },
+            {
+              key: 'createdAt',
+              label: 'Booked At',
+              accessor: (b) =>
+                b.createdAt ? format(new Date(b.createdAt), 'dd MMM yyyy, hh:mm a') : 'N/A',
+            },
+            {
+              key: 'actions',
+              label: 'Actions',
+              filterable: false,
+              sortable: false,
+              align: 'right',
+              render: (booking) => (
+                <div className="inline-flex gap-1.5">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-icon btn-sm"
+                    onClick={() => openEdit(booking)}
+                    title="Edit"
+                  >
+                    <FiEdit2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-icon btn-sm"
+                    onClick={() => handleDelete(booking._id, booking.serviceName)}
+                    title="Delete"
+                  >
+                    <FiTrash2 size={14} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+          data={bookings}
+          emptyMessage="No website bookings found"
+          showGlobalSearch={false}
+        />
+      )}
 
       <Modal
         isOpen={showForm}

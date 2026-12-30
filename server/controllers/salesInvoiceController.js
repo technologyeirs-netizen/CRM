@@ -4,15 +4,21 @@ const WebsiteProduct = require("../models/Products");
 const { logActivity } = require("../utils/activityLogger");
 const { adjustProductStock } = require("../utils/stockHelper");
 const { getRevenueScopeFilter } = require("../middleware/permission");
+const { normalizePrefix, formatLineItems } = require("../utils/billingHelper");
 
 // Fields whose changes are worth showing in the audit history
 // when an invoice is edited.
 const INVOICE_TRACKED_FIELDS = [
   "party.name",
   "fullInvoiceNumber",
+  "quotationReference",
   "invoiceDate",
   "dueDate",
   "paymentTerms",
+  "billingOption",
+  "pricingMode",
+  "referenceNumber",
+  "referredBy",
   "notes",
   "items",
   "globalDiscount",
@@ -93,6 +99,18 @@ const {
 
   signature = {},
 
+  billingOption = "Standard Supply",
+  pricingMode = "without_tax",
+  referenceNumber = "",
+  referredBy = "",
+  referenceNotes = "",
+  showWatermark = true,
+  watermarkText = "",
+  quotationId = null,
+  quotationPrefix = "",
+  quotationNumber = "",
+  quotationReference = "",
+
 } = req.body;
 
 const formattedParty = {
@@ -114,78 +132,7 @@ const formattedParty = {
       : party?.address?.street || "",
 };
 
-const formattedItems = invoiceItems.map((item) => {
-
-  const qty = Number(item.qty || 1);
-
-  const salesPrice = Number(item.salesPrice || 0);
-
-  const purchasePrice = Number(item.purchasePrice || 0);
-
-  const gstTaxRate = Number(item.gstTaxRate || item.tax || 0);
-
-  const discountPercent = Number(item.discountOnSalesPrice || 0);
-
-  const grossAmount = qty * salesPrice;
-
-  const discountAmount =
-    (grossAmount * discountPercent) / 100;
-
-  const taxableAmount =
-    grossAmount - discountAmount;
-
-  const taxAmount =
-    (taxableAmount * gstTaxRate) / 100;
-
-  const finalAmount =
-    taxableAmount + taxAmount;
-
-  return {
-
-    itemId:
-      item._id ||
-      item.itemId ||
-      null,
-
-    name: item.name || "",
-
-    itemCode:
-      item.itemCode || "",
-
-    hsnCode:
-      item.hsnCode ||
-      item.hsn ||
-      "",
-
-    measuringUnit:
-      item.measuringUnit || "",
-
-    qty,
-
-    salesPrice,
-
-    purchasePrice,
-
-    tax: gstTaxRate,
-
-    gstTaxRate,
-
-    discountOnSalesPrice:
-      discountPercent,
-
-    grossAmount,
-
-    discountAmount,
-
-    taxableAmount,
-
-    taxAmount,
-
-    finalAmount,
-
-  };
-
-});
+const formattedItems = formatLineItems(invoiceItems, { pricingMode });
 const salesSetting =
   await SalesSetting.findOne();
 
@@ -200,10 +147,9 @@ const preferences =
   salesSetting.invoicePreferences || {};
   
 const finalPrefix =
-  invoicePrefix ||
-  `${preferences.invoicePrefix || ""}${
-    preferences.financialYear || ""
-  }/`;
+  invoicePrefix !== undefined && String(invoicePrefix).trim() !== ""
+    ? normalizePrefix(invoicePrefix)
+    : normalizePrefix(preferences.invoicePrefix, preferences.financialYear);
 
 const finalNumber =
   invoiceNumber ||
@@ -272,6 +218,18 @@ const invoice =
     markAsFullyPaid: markAsPaid,
 
     status,
+
+    billingOption,
+    pricingMode,
+    referenceNumber,
+    referredBy,
+    referenceNotes,
+    showWatermark,
+    watermarkText,
+    quotationId,
+    quotationPrefix,
+    quotationNumber,
+    quotationReference,
 
     pdfUrl: "",
 
@@ -489,19 +447,91 @@ const filter = { ...getRevenueScopeFilter(req) };
 if (req.query.clientId) {
   filter["party.clientId"] = req.query.clientId;
 }
+if (req.query.status && ["Paid", "Unpaid"].includes(req.query.status)) {
+  filter.status = req.query.status;
+}
+if (req.query.quotationOnly === "true") {
+  filter.quotationReference = { $exists: true, $ne: "" };
+}
+if (req.query.search && String(req.query.search).trim()) {
+  const s = String(req.query.search).trim();
+  filter.$or = [
+    { fullInvoiceNumber: { $regex: s, $options: "i" } },
+    { quotationReference: { $regex: s, $options: "i" } },
+    { referenceNumber: { $regex: s, $options: "i" } },
+    { referredBy: { $regex: s, $options: "i" } },
+    { "party.name": { $regex: s, $options: "i" } },
+    { "party.phone": { $regex: s, $options: "i" } },
+  ];
+}
 
-const [invoices, total] = await Promise.all([
+if (req.query.dateFilter || req.query.startDate || req.query.endDate) {
+  const dateRange = {};
+  const now = new Date();
+  if (req.query.dateFilter === "today") {
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    dateRange.$gte = start;
+  } else if (req.query.dateFilter === "last7") {
+    dateRange.$gte = new Date(now.getTime() - 7 * 86400000);
+  } else if (req.query.dateFilter === "last30") {
+    dateRange.$gte = new Date(now.getTime() - 30 * 86400000);
+  } else if (req.query.dateFilter === "thisMonth") {
+    dateRange.$gte = new Date(now.getFullYear(), now.getMonth(), 1);
+  } else if (req.query.dateFilter === "last365") {
+    dateRange.$gte = new Date(now.getTime() - 365 * 86400000);
+  }
+  if (req.query.startDate) {
+    dateRange.$gte = new Date(req.query.startDate);
+  }
+  if (req.query.endDate) {
+    const end = new Date(req.query.endDate);
+    end.setHours(23, 59, 59, 999);
+    dateRange.$lte = end;
+  }
+  if (Object.keys(dateRange).length > 0) {
+    filter.invoiceDate = dateRange;
+  }
+}
+
+const [invoices, total, aggStats] = await Promise.all([
   SalesInvoice.find(filter)
     // Only fetch the fields the list view actually needs -
     // skips heavy nested arrays like items/company/bankDetails.
     .select(
-      "invoiceDate fullInvoiceNumber party.name party.clientId dueDate totalAmount status paymentMode amountReceived balanceAmount createdAt"
+      "invoiceDate fullInvoiceNumber quotationId quotationPrefix quotationNumber quotationReference billingOption pricingMode referenceNumber referredBy party.name party.clientId dueDate totalAmount status paymentMode amountReceived balanceAmount createdAt"
     )
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit)
     .lean(),
   SalesInvoice.countDocuments(filter),
+  SalesInvoice.aggregate([
+    { $match: filter },
+    {
+      $group: {
+        _id: null,
+        totalSales: { $sum: "$totalAmount" },
+        paidAmount: {
+          $sum: { $cond: [{ $eq: ["$status", "Paid"] }, "$totalAmount", 0] },
+        },
+        unpaidAmount: {
+          $sum: { $cond: [{ $eq: ["$status", "Unpaid"] }, "$totalAmount", 0] },
+        },
+        paidCount: { $sum: { $cond: [{ $eq: ["$status", "Paid"] }, 1, 0] } },
+        unpaidCount: { $sum: { $cond: [{ $eq: ["$status", "Unpaid"] }, 1, 0] } },
+        quotationConvertedCount: {
+          $sum: {
+            $cond: [
+              { $gt: [{ $strLenCP: { $ifNull: ["$quotationReference", ""] } }, 0] },
+              1,
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]),
 ]);
 
 const formattedInvoices = invoices.map((invoice) => ({
@@ -511,6 +541,13 @@ const formattedInvoices = invoices.map((invoice) => ({
 
   invoiceNumber:
     invoice.fullInvoiceNumber || "",
+
+  quotationId: invoice.quotationId || null,
+  quotationReference: invoice.quotationReference || "",
+  billingOption: invoice.billingOption || "Standard Supply",
+  pricingMode: invoice.pricingMode || "without_tax",
+  referenceNumber: invoice.referenceNumber || "",
+  referredBy: invoice.referredBy || "",
 
   partyName:
     invoice.party?.name || "",
@@ -537,12 +574,30 @@ const formattedInvoices = invoices.map((invoice) => ({
     invoice.balanceAmount || 0,
 }));
 
+const summary = aggStats?.[0] || {
+  totalSales: 0,
+  paidAmount: 0,
+  unpaidAmount: 0,
+  paidCount: 0,
+  unpaidCount: 0,
+  quotationConvertedCount: 0,
+};
+
 return res.status(200).json({
   success: true,
   total,
   page,
   totalPages: Math.ceil(total / limit) || 1,
   invoices: formattedInvoices,
+  stats: {
+    totalSales: summary.totalSales || 0,
+    paidAmount: summary.paidAmount || 0,
+    unpaidAmount: summary.unpaidAmount || 0,
+    totalCount: total,
+    paidCount: summary.paidCount || 0,
+    unpaidCount: summary.unpaidCount || 0,
+    quotationConvertedCount: summary.quotationConvertedCount || 0,
+  },
 });
 
 } catch (error) {
@@ -714,99 +769,19 @@ exports.updateSalesInvoice = async (req, res) => {
 
       signature,
 
+      billingOption,
+      pricingMode,
+      referenceNumber,
+      referredBy,
+      referenceNotes,
+      showWatermark,
+      watermarkText,
+
     } = req.body;
 
-    const formattedItems = invoiceItems.map(
-      (item) => {
-
-        const qty =
-          Number(item.qty || 1);
-
-        const salesPrice =
-          Number(item.salesPrice || 0);
-
-        const purchasePrice =
-          Number(item.purchasePrice || 0);
-
-        const gstTaxRate =
-          Number(
-            item.gstTaxRate ||
-            item.tax ||
-            0
-          );
-
-        const discountPercent =
-          Number(
-            item.discountOnSalesPrice ||
-            0
-          );
-
-        const grossAmount =
-          qty * salesPrice;
-
-        const discountAmount =
-          (grossAmount *
-            discountPercent) /
-          100;
-
-        const taxable =
-          grossAmount -
-          discountAmount;
-
-        const taxAmount =
-          (taxable *
-            gstTaxRate) /
-          100;
-
-        const finalAmount =
-          taxable +
-          taxAmount;
-
-        return {
-
-          itemId:
-            item._id ||
-            item.itemId,
-
-          name: item.name,
-
-          itemCode:
-            item.itemCode,
-
-          hsnCode:
-            item.hsnCode,
-
-          measuringUnit:
-            item.measuringUnit,
-
-          qty,
-
-          salesPrice,
-
-          purchasePrice,
-
-          tax: gstTaxRate,
-
-          gstTaxRate,
-
-          discountOnSalesPrice:
-            discountPercent,
-
-          grossAmount,
-
-          discountAmount,
-
-          taxableAmount:
-            taxable,
-
-          taxAmount,
-
-          finalAmount,
-
-        };
-
-      }
-    );
+    const formattedItems = formatLineItems(invoiceItems, {
+      pricingMode: pricingMode || oldInvoice?.pricingMode || "without_tax",
+    });
 
     const invoice =
       await SalesInvoice.findByIdAndUpdate(
@@ -894,6 +869,14 @@ exports.updateSalesInvoice = async (req, res) => {
           bankDetails,
 
           signature,
+
+          ...(billingOption !== undefined ? { billingOption } : {}),
+          ...(pricingMode !== undefined ? { pricingMode } : {}),
+          ...(referenceNumber !== undefined ? { referenceNumber } : {}),
+          ...(referredBy !== undefined ? { referredBy } : {}),
+          ...(referenceNotes !== undefined ? { referenceNotes } : {}),
+          ...(showWatermark !== undefined ? { showWatermark } : {}),
+          ...(watermarkText !== undefined ? { watermarkText } : {}),
 
         },
 

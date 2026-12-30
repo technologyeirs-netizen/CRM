@@ -72,6 +72,35 @@ const ItemSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    gstClassification: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    gstTaxRate: {
+      type: Number,
+      default: 0,
+    },
+    godown: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Godown",
+      default: null,
+    },
+    serialNumber: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    sku: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    measuringUnit: {
+      type: String,
+      trim: true,
+      default: "PCS",
+    },
 
     // Website Publishing
     isLive: {

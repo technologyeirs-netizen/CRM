@@ -3,6 +3,7 @@ import { FiCheckSquare, FiEdit2, FiPlus, FiSearch, FiTarget, FiTrash2, FiUsers }
 import toast from 'react-hot-toast';
 import Spinner from '../components/common/Spinner';
 import Modal from '../components/common/Modal';
+import DataTable from '../components/common/DataTable';
 import { distributionService } from '../services/distributionService';
 import { clientService } from '../services/clientService';
 import { employeeService } from '../services/employeeService';
@@ -226,88 +227,114 @@ const DistributionPage = () => {
         </select>
       </div>
 
-      <div className="card">
-        {loading ? (
-          <Spinner />
-        ) : (
-          <>
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Assignment ID</th>
-                    <th>Service Request</th>
-                    <th>Phone</th>
-                    <th>Assigned To</th>
-                    <th>Assigned By</th>
-                    <th>Status</th>
-                    <th>Priority</th>
-                    <th>Assigned On</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {distributionList.length ? distributionList.map((item) => (
-                    <tr key={item._id}>
-                      <td style={{ fontWeight: 600 }}>{item.assignmentId}</td>
-                      <td>
-                        <div>{item.client?.firstName} {item.client?.lastName}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.client?.email || '—'}</div>
-                      </td>
-                      <td>{item.client?.phone || '—'}</td>
-                      <td>
-                        <div>{item.assignedTo?.name || '—'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.assignedTo?.role || ''}</div>
-                      </td>
-                      <td>{item.assignedBy?.name || '—'}</td>
-                      <td><span className={`badge ${item.status === 'converted' || item.status === 'closed' ? 'badge-success' : item.status === 'contacted' ? 'badge-info' : item.status === 'in_progress' ? 'badge-warning' : 'badge-primary'}`}>{item.status.replace('_', ' ')}</span></td>
-                      <td><span
-  className={`badge ${
-    item.priority === 'critical'
-      ? 'badge-danger'
-      : item.priority === 'high'
-      ? 'badge-warning'
-      : item.priority === 'medium'
-      ? 'badge-info'
-      : 'badge-secondary'
-  }`}
->
-  {item.priority.charAt(0).toUpperCase() + item.priority.slice(1)}
-</span></td>
-                      <td>{item.assignedAt ? new Date(item.assignedAt).toLocaleDateString() : '—'}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          {isAdmin && (
-                            <>
-                              <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(item)} title="Edit">
-                                <FiEdit2 size={14} />
-                              </button>
-                              <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(item._id, item.assignmentId)} title="Delete">
-                                <FiTrash2 size={14} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )) : (
-                    <tr><td colSpan={9}><div className="empty-state"><h3>No assignments found</h3></div></td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="pagination">
-              <span>Showing {distributionList.length} of {total} assignments</span>
-              <div className="pagination-controls">
-                <button className="btn btn-secondary btn-sm" disabled={filters.page <= 1} onClick={() => setFilters((p) => ({ ...p, page: p.page - 1 }))}>Previous</button>
-                <span style={{ padding: '5px 10px', fontSize: 13 }}>Page {filters.page} of {totalPages}</span>
-                <button className="btn btn-secondary btn-sm" disabled={filters.page >= totalPages} onClick={() => setFilters((p) => ({ ...p, page: p.page + 1 }))}>Next</button>
+      <DataTable
+        columns={[
+          {
+            key: 'assignmentId',
+            label: 'Assignment ID',
+            accessor: (item) => item.assignmentId || '',
+            render: (item) => <span style={{ fontWeight: 600 }}>{item.assignmentId}</span>,
+          },
+          {
+            key: 'client',
+            label: 'Service Request',
+            accessor: (item) => `${item.client?.firstName || ''} ${item.client?.lastName || ''} ${item.client?.email || ''}`.trim(),
+            render: (item) => (
+              <div>
+                <div>{item.client?.firstName} {item.client?.lastName}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.client?.email || '—'}</div>
               </div>
-            </div>
-          </>
-        )}
-      </div>
+            ),
+          },
+          {
+            key: 'phone',
+            label: 'Phone',
+            accessor: (item) => item.client?.phone || '—',
+          },
+          {
+            key: 'assignedTo',
+            label: 'Assigned To',
+            accessor: (item) => `${item.assignedTo?.name || ''} ${item.assignedTo?.role || ''}`.trim(),
+            render: (item) => (
+              <div>
+                <div>{item.assignedTo?.name || '—'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.assignedTo?.role || ''}</div>
+              </div>
+            ),
+          },
+          {
+            key: 'assignedBy',
+            label: 'Assigned By',
+            accessor: (item) => item.assignedBy?.name || '—',
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            accessor: (item) => (item.status || '').replace('_', ' '),
+            render: (item) => (
+              <span className={`badge ${item.status === 'converted' || item.status === 'closed' ? 'badge-success' : item.status === 'contacted' ? 'badge-info' : item.status === 'in_progress' ? 'badge-warning' : 'badge-primary'}`}>
+                {item.status.replace('_', ' ')}
+              </span>
+            ),
+          },
+          {
+            key: 'priority',
+            label: 'Priority',
+            accessor: (item) => item.priority || '',
+            render: (item) => (
+              <span
+                className={`badge ${
+                  item.priority === 'critical'
+                    ? 'badge-danger'
+                    : item.priority === 'high'
+                    ? 'badge-warning'
+                    : item.priority === 'medium'
+                    ? 'badge-info'
+                    : 'badge-secondary'
+                }`}
+              >
+                {item.priority.charAt(0).toUpperCase() + item.priority.slice(1)}
+              </span>
+            ),
+          },
+          {
+            key: 'assignedAt',
+            label: 'Assigned On',
+            accessor: (item) => (item.assignedAt ? new Date(item.assignedAt).toLocaleDateString() : '—'),
+          },
+          {
+            key: 'actions',
+            label: 'Actions',
+            filterable: false,
+            sortable: false,
+            align: 'right',
+            render: (item) => (
+              <div style={{ display: 'inline-flex', gap: 4 }}>
+                {isAdmin && (
+                  <>
+                    <button className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(item)} title="Edit">
+                      <FiEdit2 size={14} />
+                    </button>
+                    <button className="btn btn-danger btn-icon btn-sm" onClick={() => handleDelete(item._id, item.assignmentId)} title="Delete">
+                      <FiTrash2 size={14} />
+                    </button>
+                  </>
+                )}
+              </div>
+            ),
+          },
+        ]}
+        data={distributionList}
+        loading={loading}
+        emptyMessage="No assignments found"
+        searchPlaceholder="Search assignments across columns..."
+        serverPagination={{
+          page: filters.page,
+          totalPages,
+          total,
+          onPageChange: (nextPage) => setFilters((p) => ({ ...p, page: nextPage })),
+        }}
+      />
 
       <Modal
         isOpen={showForm}
